@@ -77,18 +77,18 @@ def parse_weights(s: str) -> dict[str, int]:
     return weights
 
 
-def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, weights: dict[str, int]) -> EvalResult:
+def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, weights: dict[str, int], use_cache: bool = True) -> EvalResult:
     """Run full evaluation with custom weights."""
     # Reuse oss_eval logic but override weights at the end
-    info = github_api(f"/repos/{owner}/{repo}", token)
+    info = github_api(f"/repos/{owner}/{repo}", token, use_cache=use_cache)
     if info is None:
         raise RuntimeError(f"Could not fetch repo info for {owner}/{repo}")
 
-    commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=1", token)
+    commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=1", token, use_cache=use_cache)
     latest_commit = commits[0]["commit"]["committer"]["date"] if commits else None
     latest_commit_days = days_since(latest_commit)
 
-    releases = github_api(f"/repos/{owner}/{repo}/releases?per_page=30", token)
+    releases = github_api(f"/repos/{owner}/{repo}/releases?per_page=30", token, use_cache=use_cache)
     release_count_12m = 0
     if releases and isinstance(releases, list):
         now = datetime.now(timezone.utc)
@@ -99,10 +99,10 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
                 if (now - dt).days <= 365:
                     release_count_12m += 1
 
-    security_md = github_api(f"/repos/{owner}/{repo}/contents/SECURITY.md", token)
+    security_md = github_api(f"/repos/{owner}/{repo}/contents/SECURITY.md", token, use_cache=use_cache)
     has_security_policy = security_md is not None
 
-    workflows = github_api(f"/repos/{owner}/{repo}/contents/.github/workflows", token)
+    workflows = github_api(f"/repos/{owner}/{repo}/contents/.github/workflows", token, use_cache=use_cache)
     has_ci = workflows is not None and isinstance(workflows, list) and len(workflows) > 0
 
     has_sast = False
@@ -115,7 +115,7 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
                 break
 
     default_branch = info.get("default_branch", "main")
-    branch_protection = github_api(f"/repos/{owner}/{repo}/branches/{default_branch}/protection", token)
+    branch_protection = github_api(f"/repos/{owner}/{repo}/branches/{default_branch}/protection", token, use_cache=use_cache)
     has_branch_protection = branch_protection is not None
 
     requires_pr_review = False
@@ -123,13 +123,13 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
         reviews = branch_protection.get("required_pull_request_reviews")
         requires_pr_review = reviews is not None
 
-    dependabot = github_api(f"/repos/{owner}/{repo}/contents/.github/dependabot.yml", token)
-    renovate = github_api(f"/repos/{owner}/{repo}/contents/renovate.json", token)
+    dependabot = github_api(f"/repos/{owner}/{repo}/contents/.github/dependabot.yml", token, use_cache=use_cache)
+    renovate = github_api(f"/repos/{owner}/{repo}/contents/renovate.json", token, use_cache=use_cache)
     has_dependabot = dependabot is not None
     has_renovate = renovate is not None
     has_dep_update_tool = has_dependabot or has_renovate
 
-    recent_commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=10", token)
+    recent_commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=10", token, use_cache=use_cache)
     signed_count = 0
     if recent_commits and isinstance(recent_commits, list):
         signed_count = sum(
@@ -138,7 +138,7 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
         )
     signed_ratio = signed_count / 10 if recent_commits and isinstance(recent_commits, list) else 0
 
-    contributors_page = github_api(f"/repos/{owner}/{repo}/contributors?per_page=100", token)
+    contributors_page = github_api(f"/repos/{owner}/{repo}/contributors?per_page=100", token, use_cache=use_cache)
     contributor_count = len(contributors_page) if contributors_page and isinstance(contributors_page, list) else None
 
     dep_files = [
@@ -149,7 +149,7 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
     ]
     detected_deps = []
     for dep_file in dep_files:
-        content = github_api(f"/repos/{owner}/{repo}/contents/{dep_file}", token)
+        content = github_api(f"/repos/{owner}/{repo}/contents/{dep_file}", token, use_cache=use_cache)
         if content is not None:
             detected_deps.append(dep_file)
 
@@ -191,18 +191,15 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
     result.grade = calc_grade(result.total_score)
 
     result.raw_data = {
-        "license": info.get("license", {}).get("name", "Unknown"),
         "license_spdx": license_spdx,
         "language": info.get("language", "Unknown"),
         "stars": info.get("stargazers_count", 0),
         "forks": info.get("forks_count", 0),
         "open_issues": info.get("open_issues_count", 0),
-        "watchers": info.get("watchers_count", 0),
         "size_kb": size_kb,
         "archived": archived,
         "created_at": info.get("created_at", "N/A")[:10],
         "pushed_at": info.get("pushed_at", "N/A")[:10],
-        "latest_commit": latest_commit,
         "latest_commit_days_ago": latest_commit_days,
         "releases_12m": release_count_12m,
         "contributor_count": contributor_count,
@@ -276,7 +273,7 @@ def reweight_from_eval(eval_json_path: str, weights: dict[str, int]) -> EvalResu
     return result
 
 
-def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int]) -> list[EvalResult]:
+def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], use_cache: bool = True) -> list[EvalResult]:
     """Evaluate multiple repos from a text file (one URL per line)."""
     results = []
     with open(url_file, "r", encoding="utf-8") as f:
@@ -286,7 +283,7 @@ def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int]) ->
         try:
             owner, repo = parse_github_url(url)
             print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
-            result = evaluate_with_weights(owner, repo, url, token, weights)
+            result = evaluate_with_weights(owner, repo, url, token, weights, use_cache=use_cache)
             results.append(result)
         except Exception as e:
             print(f"[ERROR] Failed to evaluate {url}: {e}", file=sys.stderr)
@@ -335,6 +332,7 @@ def main():
     parser.add_argument("--token", help="GitHub personal access token")
     parser.add_argument("--output", "-o", help="Write output to file")
     parser.add_argument("--json", action="store_true", help="Output JSON")
+    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from GitHub API")
     args = parser.parse_args()
 
     weights = parse_weights(args.weights or "")
@@ -343,7 +341,7 @@ def main():
         result = reweight_from_eval(args.from_eval, weights)
         output = render_json(result) if args.json else render_markdown(result)
     elif args.batch:
-        results = batch_evaluate(args.batch, args.token, weights)
+        results = batch_evaluate(args.batch, args.token, weights, use_cache=not args.no_cache)
         output = json.dumps(
             [json.loads(render_json(r)) for r in results],
             ensure_ascii=False, indent=2
@@ -354,7 +352,7 @@ def main():
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
-        result = evaluate_with_weights(owner, repo, args.url, args.token, weights)
+        result = evaluate_with_weights(owner, repo, args.url, args.token, weights, use_cache=not args.no_cache)
         output = render_json(result) if args.json else render_markdown(result)
     else:
         parser.print_help()

@@ -44,10 +44,10 @@ class ComparisonResult:
     recommendations: list[dict[str, Any]]
 
 
-def evaluate_repo(owner: str, repo: str, url: str, token: str | None) -> EvalResult:
+def evaluate_repo(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True) -> EvalResult:
     """Full evaluation (simplified inline to avoid circular import issues with oss_score)."""
     from oss_score import evaluate_with_weights, DEFAULT_WEIGHTS
-    return evaluate_with_weights(owner, repo, url, token, DEFAULT_WEIGHTS)
+    return evaluate_with_weights(owner, repo, url, token, DEFAULT_WEIGHTS, use_cache=use_cache)
 
 
 def rank_results(results: list[EvalResult]) -> list[EvalResult]:
@@ -242,6 +242,7 @@ def main():
     parser.add_argument("--recommend", action="store_true", help="Include recommendation analysis")
     parser.add_argument("--top", type=int, default=3, help="Number of top recommendations")
     parser.add_argument("--verbose", action="store_true", help="Include detailed per-repo breakdown")
+    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from GitHub API")
     args = parser.parse_args()
 
     # Collect URLs
@@ -265,7 +266,7 @@ def main():
         try:
             owner, repo = parse_github_url(url)
             print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
-            result = evaluate_repo(owner, repo, url, args.token)
+            result = evaluate_repo(owner, repo, url, args.token, use_cache=not args.no_cache)
             results.append(result)
             time.sleep(0.5)  # Be polite to GitHub API
         except Exception as e:

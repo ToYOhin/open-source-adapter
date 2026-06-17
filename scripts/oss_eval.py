@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from oss_cache import get as cache_get, set as cache_set
+
 
 def parse_github_url(url: str) -> tuple[str, str]:
     m = re.match(r"https?://github\.com/([^/]+)/([^/]+)/?.*", url)
@@ -32,14 +34,21 @@ def parse_github_url(url: str) -> tuple[str, str]:
     return m.group(1), m.group(2)
 
 
-def github_api(path: str, token: str | None = None, timeout: int = 15) -> dict | list | None:
+def github_api(path: str, token: str | None = None, timeout: int = 15, use_cache: bool = True) -> dict | list | None:
     headers = {"Accept": "application/vnd.github.v3+json", "User-Agent": "oss-eval/2.0"}
     if token:
         headers["Authorization"] = f"token {token}"
+    if use_cache:
+        cached = cache_get(path)
+        if cached is not None:
+            return cached
     req = urllib.request.Request(f"https://api.github.com{path}", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.load(resp)
+            data = json.load(resp)
+            if use_cache:
+                cache_set(path, data)
+            return data
     except (socket.timeout, TimeoutError):
         print(f"[WARN] Timeout fetching {path}", file=sys.stderr)
         return None
@@ -307,8 +316,8 @@ def score_governance(
         else:
             dim.details.append(f"{label}: No")
 
-    # Signed commits (0-15)
-    signed_score = int(signed_commits_ratio * 15)
+    # Signed commits (0-25)
+    signed_score = int(signed_commits_ratio * 25)
     score += signed_score
     dim.details.append(f"Signed commits: {signed_commits_ratio:.0%} (+{signed_score})")
 
@@ -364,19 +373,19 @@ def score_risk(
 
 # ── Main evaluation ──────────────────────────────────────────────────────────
 
-def evaluate(owner: str, repo: str, url: str, token: str | None) -> EvalResult:
+def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True) -> EvalResult:
     result = EvalResult(owner=owner, repo=repo, url=url)
 
-    info = github_api(f"/repos/{owner}/{repo}", token)
+    info = github_api(f"/repos/{owner}/{repo}", token, use_cache=use_cache)
     if info is None:
         raise RuntimeError(f"Could not fetch repo info for {owner}/{repo}")
 
     # Basic data
-    commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=1", token)
+    commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=1", token, use_cache=use_cache)
     latest_commit = commits[0]["commit"]["committer"]["date"] if commits else None
     latest_commit_days = days_since(latest_commit)
 
-    releases = github_api(f"/repos/{owner}/{repo}/releases?per_page=30", token)
+    releases = github_api(f"/repos/{owner}/{repo}/releases?per_page=30", token, use_cache=use_cache)
     release_count_12m = 0
     if releases and isinstance(releases, list):
         now = datetime.now(timezone.utc)
@@ -388,10 +397,10 @@ def evaluate(owner: str, repo: str, url: str, token: str | None) -> EvalResult:
                     release_count_12m += 1
 
     # Security & governance
-    security_md = github_api(f"/repos/{owner}/{repo}/contents/SECURITY.md", token)
+    security_md = github_api(f"/repos/{owner}/{repo}/contents/SECURITY.md", token, use_cache=use_cache)
     has_security_policy = security_md is not None
 
-    workflows = github_api(f"/repos/{owner}/{repo}/contents/.github/workflows", token)
+    workflows = github_api(f"/repos/{owner}/{repo}/contents/.github/workflows", token, use_cache=use_cache)
     has_ci = workflows is not None and isinstance(workflows, list) and len(workflows) > 0
 
     has_sast = False
@@ -404,7 +413,7 @@ def evaluate(owner: str, repo: str, url: str, token: str | None) -> EvalResult:
                 break
 
     default_branch = info.get("default_branch", "main")
-    branch_protection = github_api(f"/repos/{owner}/{repo}/branches/{default_branch}/protection", token)
+    branch_protection = github_api(f"/repos/{owner}/{repo}/branches/{default_branch}/protection", token, use_cache=use_cache)
     has_branch_protection = branch_protection is not None
 
     requires_pr_review = False
@@ -412,13 +421,13 @@ def evaluate(owner: str, repo: str, url: str, token: str | None) -> EvalResult:
         reviews = branch_protection.get("required_pull_request_reviews")
         requires_pr_review = reviews is not None
 
-    dependabot = github_api(f"/repos/{owner}/{repo}/contents/.github/dependabot.yml", token)
-    renovate = github_api(f"/repos/{owner}/{repo}/contents/renovate.json", token)
+    dependabot = github_api(f"/repos/{owner}/{repo}/contents/.github/dependabot.yml", token, use_cache=use_cache)
+    renovate = github_api(f"/repos/{owner}/{repo}/contents/renovate.json", token, use_cache=use_cache)
     has_dependabot = dependabot is not None
     has_renovate = renovate is not None
     has_dep_update_tool = has_dependabot or has_renovate
 
-    recent_commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=10", token)
+    recent_commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=10", token, use_cache=use_cache)
     signed_count = 0
     if recent_commits and isinstance(recent_commits, list):
         signed_count = sum(
@@ -428,7 +437,7 @@ def evaluate(owner: str, repo: str, url: str, token: str | None) -> EvalResult:
     signed_ratio = signed_count / 10 if recent_commits and isinstance(recent_commits, list) else 0
 
     # Contributors
-    contributors_page = github_api(f"/repos/{owner}/{repo}/contributors?per_page=100", token)
+    contributors_page = github_api(f"/repos/{owner}/{repo}/contributors?per_page=100", token, use_cache=use_cache)
     contributor_count = len(contributors_page) if contributors_page and isinstance(contributors_page, list) else None
 
     # Dependency files
@@ -440,7 +449,7 @@ def evaluate(owner: str, repo: str, url: str, token: str | None) -> EvalResult:
     ]
     detected_deps = []
     for dep_file in dep_files:
-        content = github_api(f"/repos/{owner}/{repo}/contents/{dep_file}", token)
+        content = github_api(f"/repos/{owner}/{repo}/contents/{dep_file}", token, use_cache=use_cache)
         if content is not None:
             detected_deps.append(dep_file)
 
@@ -472,18 +481,15 @@ def evaluate(owner: str, repo: str, url: str, token: str | None) -> EvalResult:
 
     # Raw data for JSON export
     result.raw_data = {
-        "license": info.get("license", {}).get("name", "Unknown"),
         "license_spdx": license_spdx,
         "language": info.get("language", "Unknown"),
         "stars": info.get("stargazers_count", 0),
         "forks": info.get("forks_count", 0),
         "open_issues": info.get("open_issues_count", 0),
-        "watchers": info.get("watchers_count", 0),
         "size_kb": size_kb,
         "archived": archived,
         "created_at": info.get("created_at", "N/A")[:10],
         "pushed_at": info.get("pushed_at", "N/A")[:10],
-        "latest_commit": latest_commit,
         "latest_commit_days_ago": latest_commit_days,
         "releases_12m": release_count_12m,
         "contributor_count": contributor_count,
@@ -655,7 +661,15 @@ def main():
     parser.add_argument("--output", "-o", help="Write evaluation to file")
     parser.add_argument("--token", help="GitHub personal access token for higher rate limits")
     parser.add_argument("--json", action="store_true", help="Output JSON instead of Markdown")
+    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from GitHub API")
+    parser.add_argument("--clear-cache", action="store_true", help="Clear local cache and exit")
     args = parser.parse_args()
+
+    from oss_cache import clear as cache_clear
+    if args.clear_cache:
+        removed = cache_clear()
+        print(f"Cache cleared: {removed} entries removed", file=sys.stderr)
+        sys.exit(0)
 
     try:
         owner, repo = parse_github_url(args.url)
@@ -667,7 +681,7 @@ def main():
     start = time.time()
 
     try:
-        result = evaluate(owner, repo, args.url, args.token)
+        result = evaluate(owner, repo, args.url, args.token, use_cache=not args.no_cache)
     except RuntimeError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
