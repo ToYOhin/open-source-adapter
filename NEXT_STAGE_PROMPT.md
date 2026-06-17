@@ -2,16 +2,9 @@
 
 ## Current State (Verified)
 
-- **Git repo**: `H:\codex-output\open-source-adapter-tmp` (master, 1 commit ahead of origin)
-- **Remote**: https://github.com/ToYOhin/open-source-adapter
+- **Git repo**: `H:\codex-output\open-source-adapter-tmp` (master, pushed to origin)
+- **Remote**: https://github.com/ToYOhin/open-source-adapter (commit `fba3bda`)
 - **Tests**: 96 passed (`python -m pytest tests/ -v`)
-- **Local skill**: `C:\Users\HP\.codex\skills\open-source-adapter\` (已同步)
-- **已完成 (P5 v2 + Stage 6)**:
-  - 6 个核心脚本 + cache 模块
-  - 96 个单元测试覆盖评分边界、权重归一化、cache TTL、README/CHANGELOG 提取
-  - SKILL.md 拆分为 5 个 prompt 模板（`prompts/01-05-evaluate.md`）
-  - GitHub Actions CI（`.github/workflows/oss-audit.yml`）
-- **Git 状态**：本地 commit 已做，`git push` 因本地代理未运行暂时失败，可稍后重试
 
 ## Stage 7 目标：多平台支持与缓存优化
 
