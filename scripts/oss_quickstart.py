@@ -1,0 +1,175 @@
+﻿#!/usr/bin/env python3
+"""
+oss_quickstart.py: 在临时目录快速安装并验证一个包。
+
+支持: npm, pnpm, yarn, pip, uv, cargo
+
+用法:
+    python oss_quickstart.py npm <package-name> [--import-test "..."] [--timeout 60]
+    python oss_quickstart.py pnpm <package-name> [--import-test "..."]
+    python oss_quickstart.py yarn <package-name> [--import-test "..."]
+    python oss_quickstart.py pip <package-name> [--import-test "..."] [--no-venv] [--timeout 60]
+    python oss_quickstart.py uv <package-name> [--import-test "..."] [--timeout 60]
+    python oss_quickstart.py cargo <crate-name> [--timeout 60]
+
+示例:
+    python oss_quickstart.py npm lodash --import-test "const _ = require('lodash'); console.log(_.VERSION)"
+    python oss_quickstart.py uv requests --import-test "import requests; print(requests.__version__)"
+    python oss_quickstart.py pip numpy --import-test "import numpy; print(numpy.__version__)" --no-venv
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def which(cmd: str) -> str | None:
+    """Cross-platform which with .cmd/.exe support on Windows."""
+    path = shutil.which(cmd)
+    if path:
+        return path
+    if sys.platform == "win32":
+        for ext in (".cmd", ".exe", ".bat"):
+            path = shutil.which(cmd + ext)
+            if path:
+                return path
+    return None
+
+
+def run(cmd: list[str] | None, cwd: str, check: bool = True, timeout: int = 60):
+    if cmd is None:
+        return None
+    # Resolve executable path for Windows
+    exe = which(cmd[0])
+    if exe:
+        cmd[0] = exe
+    print(f"[RUN] {' '.join(cmd)}")
+    try:
+        return subprocess.run(cmd, cwd=cwd, check=check, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(f"[TIMEOUT] Command timed out after {timeout}s: {' '.join(cmd)}", file=sys.stderr)
+        raise
+
+
+PM_CONFIG = {
+    "npm": {
+        "init": ["npm", "init", "-y"],
+        "install": lambda pkg: ["npm", "install", pkg],
+        "run": lambda cmd: ["node", "-e", cmd],
+        "exe": "npm",
+    },
+    "pnpm": {
+        "init": ["pnpm", "init"],
+        "install": lambda pkg: ["pnpm", "add", pkg],
+        "run": lambda cmd: ["node", "-e", cmd],
+        "exe": "pnpm",
+    },
+    "yarn": {
+        "init": ["yarn", "init", "-y"],
+        "install": lambda pkg: ["yarn", "add", pkg],
+        "run": lambda cmd: ["node", "-e", cmd],
+        "exe": "yarn",
+    },
+    "pip": {
+        "init": None,  # venv optional
+        "install": lambda pkg: [sys.executable, "-m", "pip", "install", pkg],
+        "run": lambda cmd: [sys.executable, "-c", cmd],
+        "exe": sys.executable,
+    },
+    "uv": {
+        "init": ["uv", "venv"],
+        "install": lambda pkg: ["uv", "pip", "install", pkg],
+        "run": lambda cmd: ["uv", "run", "python", "-c", cmd],
+        "exe": "uv",
+    },
+    "cargo": {
+        "init": ["cargo", "init", "--name", "oss_test"],
+        "install": lambda pkg: ["cargo", "add", pkg],
+        "run": lambda cmd: None,
+        "exe": "cargo",
+    },
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Quick-start install and smoke-test a package")
+    parser.add_argument("pm", choices=list(PM_CONFIG.keys()), help="Package manager")
+    parser.add_argument("package", help="Package name")
+    parser.add_argument("--import-test", help="One-liner to run after install for smoke test")
+    parser.add_argument("--no-venv", action="store_true", help="Skip venv creation (pip only)")
+    parser.add_argument("--timeout", type=int, default=60, help="Timeout per command in seconds (default: 60)")
+    args = parser.parse_args()
+
+    cfg = PM_CONFIG[args.pm]
+    exe_name = cfg["exe"]
+    exe_path = which(exe_name)
+    if exe_path is None:
+        print(f"Error: '{exe_name}' not found in PATH. Please install it first.", file=sys.stderr)
+        sys.exit(1)
+
+    tmpdir = tempfile.mkdtemp(prefix=f"oss-{args.pm}-")
+    print(f"Working dir: {tmpdir}")
+    start_time = time.time()
+
+    try:
+        # Init step
+        if args.pm == "pip":
+            if not args.no_venv:
+                try:
+                    run([sys.executable, "-m", "venv", ".venv"], tmpdir, timeout=args.timeout)
+                    pip_path = os.path.join(tmpdir, ".venv", "Scripts", "pip.exe") if sys.platform == "win32" else os.path.join(tmpdir, ".venv", "bin", "pip")
+                    python_path = os.path.join(tmpdir, ".venv", "Scripts", "python.exe") if sys.platform == "win32" else os.path.join(tmpdir, ".venv", "bin", "python")
+                    if os.path.exists(pip_path):
+                        cfg["install"] = lambda pkg: [pip_path, "install", pkg]
+                        cfg["run"] = lambda cmd: [python_path, "-c", cmd]
+                    else:
+                        print("[WARN] venv creation may have failed, falling back to system pip")
+                except subprocess.TimeoutExpired:
+                    print("[WARN] venv creation timed out, falling back to system pip")
+        elif args.pm == "uv":
+            run(cfg["init"], tmpdir, timeout=args.timeout)
+        elif args.pm == "cargo":
+            run(cfg["init"], tmpdir, timeout=args.timeout)
+        else:
+            run(cfg["init"], tmpdir, timeout=args.timeout)
+
+        # Install
+        result = run(cfg["install"](args.package), tmpdir, check=False, timeout=args.timeout)
+        if result and result.returncode != 0:
+            print(f"Install failed:\n{result.stderr}", file=sys.stderr)
+            sys.exit(1)
+        print("Install OK")
+
+        # Smoke test
+        if args.import_test:
+            result = run(cfg["run"](args.import_test), tmpdir, check=False, timeout=args.timeout)
+            if result and result.returncode != 0:
+                print(f"Smoke test failed:\n{result.stderr}", file=sys.stderr)
+                sys.exit(1)
+            print("Smoke test OK")
+            if result.stdout:
+                print(result.stdout.strip())
+        elif args.pm == "cargo":
+            result = run(["cargo", "check"], tmpdir, check=False, timeout=args.timeout)
+            if result and result.returncode != 0:
+                print(f"Cargo check failed:\n{result.stderr}", file=sys.stderr)
+                sys.exit(1)
+            print("Cargo check OK")
+
+        elapsed = time.time() - start_time
+        print(f"\nSuccess in {elapsed:.1f}s. Temp dir kept for inspection: {tmpdir}")
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        print(f"\nFailed: operation timed out after {args.timeout}s", file=sys.stderr)
+        sys.exit(1)
+    except Exception:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        raise
+
+
+if __name__ == "__main__":
+    main()
