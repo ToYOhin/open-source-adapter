@@ -28,6 +28,12 @@ python oss_eval.py https://github.com/axios/axios
 python oss_eval.py https://github.com/axios/axios --json --output eval.json
 ```
 
+支持本地缓存（24h TTL）避免重复 API 调用：
+```bash
+python oss_eval.py https://github.com/axios/axios --no-cache   # 强制刷新
+python oss_eval.py https://github.com/axios/axios --clear-cache  # 清空缓存
+```
+
 **评分维度**：
 
 | 维度 | 权重 | 说明 |
@@ -74,7 +80,23 @@ python oss_compare.py --from-file urls.txt --json --output compare.json
 
 **对比输出**：排名表格、决策矩阵、最佳维度标注、避免建议、替代推荐。
 
-### 4. 安全审计（引入前必做）
+### 4. 自动文档分析（README / CHANGELOG 提取）
+
+运行 `oss_analyze.py` 自动提取项目 README 和 CHANGELOG 中的关键信息：
+
+```bash
+python oss_analyze.py https://github.com/axios/axios
+python oss_analyze.py https://github.com/axios/axios --json
+```
+
+**提取内容**：
+- **README**: 项目描述、安装命令、使用示例、徽章、是否包含 CONTRIBUTING/Code of Conduct
+- **CHANGELOG**: 最近版本变更、Breaking Changes、弃用信息、安全修复
+- **维护状态**: active / slowing / stale / unmaintained / archived
+
+**输出**：Markdown 或 JSON，包含推荐行动（如"Safe to adopt"、"Avoid for new projects"）。
+
+### 5. 安全审计（引入前必做）
 
 运行 `oss_security.py` v2 进行多层审计：
 
@@ -287,15 +309,29 @@ cargo update -p <crate> --precise <version>
 
 | 脚本 | 用途 | 关键参数 |
 |---|---|---|
-| `oss_eval.py <url>` | 五维评分 + A-F 等级 | `--json`, `--token`, `--output` |
-| `oss_score.py <url>` | 可定制权重评分 | `--weights`, `--batch`, `--from-eval` |
-| `oss_compare.py <urls...>` | 多项目对比 + 推荐 | `--from-file`, `--recommend`, `--json` |
+| `oss_eval.py <url>` | 五维评分 + A-F 等级 | `--json`, `--token`, `--output`, `--no-cache`, `--clear-cache` |
+| `oss_score.py <url>` | 可定制权重评分 | `--weights`, `--batch`, `--from-eval`, `--no-cache` |
+| `oss_compare.py <urls...>` | 多项目对比 + 推荐 | `--from-file`, `--recommend`, `--json`, `--no-cache` |
+| `oss_analyze.py <url>` | README/CHANGELOG 自动提取 + 维护状态评估 | `--json`, `--token`, `--no-cache` |
 | `oss_security.py github <repo>` | GitHub 安全 posture 审计 | `--token` |
 | `oss_security.py pypi/npm <pkg>` | CVE 漏洞查询 | `--version` |
 | `oss_security.py batch-osv <eco> <pkgs...>` | 批量 OSV 查询 |  -  |
 | `oss_security.py sbom <path>` | 最小 SBOM 生成 | `--pm pip/npm/pnpm/yarn/cargo/uv` |
 | `oss_quickstart.py <pm> <pkg>` | 临时目录快速安装 + smoke test | `--import-test`, `--timeout`, `--no-venv` |
 | `oss_integrate.py` | 自动生成适配层模板 | `--language`, `--package`, `--adapter-name` |
+
+## 单元测试
+
+运行全部测试：
+```bash
+python -m pytest tests/ -v
+```
+
+测试覆盖：
+- **test_oss_eval.py**: calc_grade 边界、五维评分各函数边界条件
+- **test_oss_score.py**: parse_weights 归一化、reweight_from_eval JSON 重算
+- **test_oss_cache.py**: TTL 过期、clear/stats、损坏文件容错
+- **test_oss_analyze.py**: README/CHANGELOG 提取纯函数（无 API 依赖）
 
 ## 参考资料
 

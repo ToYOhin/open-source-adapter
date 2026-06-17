@@ -122,8 +122,9 @@ def calc_grade(score: float) -> str:
 
 def score_license(info: dict) -> ScoreDimension:
     dim = ScoreDimension(name="License", weight=15)
-    license_spdx = info.get("license", {}).get("spdx_id", "NOASSERTION")
-    license_name = info.get("license", {}).get("name", "Unknown")
+    license_info = info.get("license") or {}
+    license_spdx = license_info.get("spdx_id", "NOASSERTION")
+    license_name = license_info.get("name", "Unknown")
     dim.details.append(f"Detected: {license_name} ({license_spdx})")
 
     permissive = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD"}
