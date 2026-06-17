@@ -1,23 +1,23 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """
-oss_security.py: 开源项目安全审计脚本。
+oss_security.py v2: 开源项目安全审计脚本（增强版）
 
-功能:
-    1. 查询 OSV API 检查已知 CVE 漏洞
-    2. 生成最小 SBOM (pip/npm/cargo)
-    3. 计算传递依赖数量
-    4. 检查 GitHub release 签名 (通过 GitHub API)
+新增功能:
+    - 指数退避重试机制 (exponential backoff)
+    - 批量 OSV CVE 查询
+    - 更精确的错误分类与汇总
+    - Windows / 多包管理器兼容
 
 用法:
-    python oss_security.py github <owner>/<repo>
+    python oss_security.py github <owner>/<repo> [--token ghp_xxx]
     python oss_security.py pypi <package-name> [--version x.y.z]
     python oss_security.py npm <package-name> [--version x.y.z]
-    python oss_security.py sbom <path-to-project> [--pm pip|npm|cargo]
+    python oss_security.py sbom <path-to-project> [--pm pip|npm|cargo|pnpm|yarn|uv]
+    python oss_security.py batch-osv <ecosystem> pkg1 pkg2 pkg3 ...
 
 示例:
     python oss_security.py github axios/axios
-    python oss_security.py pypi requests --version 2.31.0
-    python oss_security.py npm lodash
+    python oss_security.py batch-osv pypi requests urllib3 certifi
     python oss_security.py sbom . --pm npm
 """
 
@@ -25,127 +25,295 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
 
-def api_get(url: str, headers: dict | None = None, timeout: int = 20) -> dict | None:
-    req_headers = headers or {}
-    req = urllib.request.Request(url, headers=req_headers)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.load(resp)
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
+# ── Retry logic ──────────────────────────────────────────────────────────────
+
+def api_get(
+    url: str,
+    headers: dict | None = None,
+    timeout: int = 20,
+    retries: int = 3,
+    backoff: float = 1.5,
+) -> dict | list | None:
+    """HTTP GET with exponential backoff retry."""
+    req_headers = dict(headers or {})
+    last_err = None
+    for attempt in range(retries):
+        req = urllib.request.Request(url, headers=req_headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code == 404:
+                return None
+            if e.code in (429, 403, 502, 503, 504):
+                wait = backoff ** attempt
+                print(f"[WARN] HTTP {e.code} for {url}, retrying in {wait:.1f}s (attempt {attempt+1}/{retries})", file=sys.stderr)
+                time.sleep(wait)
+                continue
+            print(f"[WARN] HTTP {e.code} for {url}", file=sys.stderr)
             return None
-        print(f"[WARN] HTTP {e.code} for {url}", file=sys.stderr)
-        return None
-    except Exception as e:
-        print(f"[WARN] Error fetching {url}: {e}", file=sys.stderr)
-        return None
+        except Exception as e:
+            last_err = e
+            wait = backoff ** attempt
+            print(f"[WARN] Error fetching {url}: {e}, retrying in {wait:.1f}s", file=sys.stderr)
+            time.sleep(wait)
+
+    print(f"[ERROR] Failed after {retries} attempts: {last_err}", file=sys.stderr)
+    return None
 
 
-def check_osv_pypi(package: str, version: str | None = None) -> list[dict]:
-    """Query OSV API for PyPI package vulnerabilities."""
-    payload = {"package": {"name": package, "ecosystem": "PyPI"}}
+def api_post(
+    url: str,
+    data: bytes,
+    headers: dict | None = None,
+    timeout: int = 20,
+    retries: int = 3,
+    backoff: float = 1.5,
+) -> dict | None:
+    """HTTP POST with exponential backoff retry."""
+    req_headers = dict(headers or {})
+    last_err = None
+    for attempt in range(retries):
+        req = urllib.request.Request(url, data=data, headers=req_headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code == 404:
+                return None
+            if e.code in (429, 403, 502, 503, 504):
+                wait = backoff ** attempt
+                print(f"[WARN] HTTP {e.code} for POST {url}, retrying in {wait:.1f}s", file=sys.stderr)
+                time.sleep(wait)
+                continue
+            print(f"[WARN] HTTP {e.code} for POST {url}", file=sys.stderr)
+            return None
+        except Exception as e:
+            last_err = e
+            wait = backoff ** attempt
+            print(f"[WARN] POST error {url}: {e}, retrying in {wait:.1f}s", file=sys.stderr)
+            time.sleep(wait)
+
+    print(f"[ERROR] POST failed after {retries} attempts: {last_err}", file=sys.stderr)
+    return None
+
+
+# ── OSV batch queries ────────────────────────────────────────────────────────
+
+def query_osv_batch(ecosystem: str, packages: list[tuple[str, str | None]]) -> dict[str, list[dict]]:
+    """
+    Batch query OSV API for multiple packages.
+    Returns {package_name: [vulns]}.
+    OSV does not support true batching; we serialize with polite delays.
+    """
+    results = {}
+    for pkg_name, version in packages:
+        payload = {"package": {"name": pkg_name, "ecosystem": ecosystem}}
+        if version:
+            payload["version"] = version
+
+        data = api_post(
+            "https://api.osv.dev/v1/query",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            timeout=20,
+            retries=3,
+        )
+        if data is None:
+            results[pkg_name] = []
+        else:
+            results[pkg_name] = data.get("vulns", [])
+        time.sleep(0.3)  # Be polite to OSV
+    return results
+
+
+def query_osv_single(package: str, ecosystem: str, version: str | None = None) -> list[dict]:
+    """Single OSV query."""
+    payload = {"package": {"name": package, "ecosystem": ecosystem}}
     if version:
         payload["version"] = version
 
-    req = urllib.request.Request(
+    data = api_post(
         "https://api.osv.dev/v1/query",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
+        timeout=20,
+        retries=3,
     )
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            data = json.load(resp)
-            return data.get("vulns", [])
-    except Exception as e:
-        print(f"[WARN] OSV query failed: {e}", file=sys.stderr)
-        return []
+    return data.get("vulns", []) if data else []
 
 
-def check_osv_npm(package: str, version: str | None = None) -> list[dict]:
-    """Query OSV API for npm package vulnerabilities."""
-    payload = {"package": {"name": package, "ecosystem": "npm"}}
-    if version:
-        payload["version"] = version
+# ── Vulnerability classification ─────────────────────────────────────────────
 
-    req = urllib.request.Request(
-        "https://api.osv.dev/v1/query",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            data = json.load(resp)
-            return data.get("vulns", [])
-    except Exception as e:
-        print(f"[WARN] OSV query failed: {e}", file=sys.stderr)
-        return []
+def classify_severity(vuln: dict) -> str:
+    """Extract or infer severity from OSV vuln record."""
+    # Try CVSS first
+    db_specific = vuln.get("database_specific", {})
+    severity = db_specific.get("severity", "").upper()
+    if severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
+        return severity
+
+    # Try severity array
+    for sev in vuln.get("severity", []):
+        if isinstance(sev, dict):
+            score = sev.get("score", "")
+            if isinstance(score, str):
+                if "CRITICAL" in score.upper():
+                    return "CRITICAL"
+                if "HIGH" in score.upper():
+                    return "HIGH"
+                if "MEDIUM" in score.upper():
+                    return "MEDIUM"
+                if "LOW" in score.upper():
+                    return "LOW"
+
+    return "UNKNOWN"
 
 
-def check_github_security(owner: str, repo: str, token: str | None = None) -> dict:
-    """Check GitHub security advisories and features."""
-    headers = {"Accept": "application/vnd.github.v3+json", "User-Agent": "oss-security/1.0"}
+def summarize_vulns(vulns: list[dict]) -> dict[str, Any]:
+    """Summarize vulnerability list with severity breakdown."""
+    counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
+    cve_list = []
+
+    for v in vulns:
+        sev = classify_severity(v)
+        counts[sev] = counts.get(sev, 0) + 1
+
+        aliases = v.get("aliases", [])
+        cve_id = next((a for a in aliases if a.startswith("CVE-")), v.get("id", "N/A"))
+        cve_list.append({
+            "id": cve_id,
+            "severity": sev,
+            "summary": v.get("summary", "No summary"),
+            "published": v.get("published", ""),
+        })
+
+    return {
+        "total": len(vulns),
+        "counts": counts,
+        "cves": cve_list,
+        "has_critical": counts["CRITICAL"] > 0,
+        "has_high": counts["HIGH"] > 0,
+    }
+
+
+# ── GitHub security checks ───────────────────────────────────────────────────
+
+def check_github_security(owner: str, repo: str, token: str | None = None) -> dict[str, Any]:
+    """Check GitHub repository security posture with retries."""
+    headers = {"Accept": "application/vnd.github.v3+json", "User-Agent": "oss-security/2.0"}
     if token:
         headers["Authorization"] = f"token {token}"
 
-    result = {}
+    result: dict[str, Any] = {}
 
-    # Check SECURITY.md
-    security_md = api_get(f"https://api.github.com/repos/{owner}/{repo}/contents/SECURITY.md", headers)
-    result["has_security_policy"] = security_md is not None
+    result["has_security_policy"] = api_get(
+        f"https://api.github.com/repos/{owner}/{repo}/contents/SECURITY.md", headers
+    ) is not None
 
-    # Check CodeQL / advanced security (via repo settings, approximate via topics or file presence)
-    codeql_workflows = api_get(f"https://api.github.com/repos/{owner}/{repo}/contents/.github/workflows", headers)
-    result["has_ci_workflows"] = codeql_workflows is not None and isinstance(codeql_workflows, list) and len(codeql_workflows) > 0
+    workflows = api_get(f"https://api.github.com/repos/{owner}/{repo}/contents/.github/workflows", headers)
+    result["has_ci_workflows"] = workflows is not None and isinstance(workflows, list) and len(workflows) > 0
 
-    # Check signed commits on default branch (last 10 commits)
+    has_sast = False
+    if workflows and isinstance(workflows, list):
+        for wf in workflows:
+            name = wf.get("name", "").lower()
+            path = wf.get("path", "").lower()
+            if any(k in name or k in path for k in ("codeql", "sast", "security", "semgrep", "snyk", "trivy")):
+                has_sast = True
+                break
+    result["has_sast"] = has_sast
+
+    # Branch protection
+    repo_info = api_get(f"https://api.github.com/repos/{owner}/{repo}", headers)
+    default_branch = repo_info.get("default_branch", "main") if isinstance(repo_info, dict) else "main"
+    branch_protection = api_get(
+        f"https://api.github.com/repos/{owner}/{repo}/branches/{default_branch}/protection", headers
+    )
+    result["has_branch_protection"] = branch_protection is not None
+    result["requires_pr_review"] = False
+    if branch_protection and isinstance(branch_protection, dict):
+        result["requires_pr_review"] = branch_protection.get("required_pull_request_reviews") is not None
+
+    # Dependabot / Renovate
+    result["has_dependabot"] = api_get(
+        f"https://api.github.com/repos/{owner}/{repo}/contents/.github/dependabot.yml", headers
+    ) is not None
+    result["has_renovate"] = api_get(
+        f"https://api.github.com/repos/{owner}/{repo}/contents/renovate.json", headers
+    ) is not None
+
+    # Signed commits
     commits = api_get(f"https://api.github.com/repos/{owner}/{repo}/commits?per_page=10", headers)
     if commits and isinstance(commits, list):
         signed = sum(1 for c in commits if c.get("commit", {}).get("verification", {}).get("verified", False))
-        result["signed_commits_ratio"] = f"{signed}/{len(commits)}"
+        result["signed_commits_ratio"] = signed / len(commits)
     else:
-        result["signed_commits_ratio"] = "N/A"
+        result["signed_commits_ratio"] = 0.0
 
-    # Check latest release signature
+    # Releases
     releases = api_get(f"https://api.github.com/repos/{owner}/{repo}/releases?per_page=1", headers)
     if releases and isinstance(releases, list) and len(releases) > 0:
         latest = releases[0]
         result["latest_release_tag"] = latest.get("tag_name", "N/A")
         result["latest_release_is_prerelease"] = latest.get("prerelease", False)
-        # GitHub API does not directly expose GPG signature status; note this limitation
-        result["release_signature_note"] = "GitHub API does not expose GPG signature status. Download release asset and verify manually if critical."
+        assets = latest.get("assets", [])
+        binary_exts = (".exe", ".dll", ".so", ".dylib", ".wasm", ".bin", ".a", ".lib")
+        result["binary_assets"] = [a["name"] for a in assets if a["name"].lower().endswith(binary_exts)]
     else:
         result["latest_release_tag"] = "N/A"
         result["latest_release_is_prerelease"] = False
-        result["release_signature_note"] = "No releases found"
+        result["binary_assets"] = []
 
-    # Check binary artifacts in latest release
-    if releases and isinstance(releases, list) and len(releases) > 0:
-        assets = releases[0].get("assets", [])
-        binary_exts = (".exe", ".dll", ".so", ".dylib", ".wasm", ".bin")
-        binary_assets = [a["name"] for a in assets if a["name"].lower().endswith(binary_exts)]
-        result["binary_assets_in_release"] = binary_assets or []
+    result["release_signature_note"] = (
+        "GitHub API does not expose GPG signature status. "
+        "Download release asset and verify manually if critical."
+    )
 
-    # Dependabot/Renovate config detection
-    dependabot = api_get(f"https://api.github.com/repos/{owner}/{repo}/contents/.github/dependabot.yml", headers)
-    renovate = api_get(f"https://api.github.com/repos/{owner}/{repo}/contents/renovate.json", headers)
-    result["has_dependabot"] = dependabot is not None
-    result["has_renovate"] = renovate is not None
+    # Contributor count (approximate)
+    contributors = api_get(f"https://api.github.com/repos/{owner}/{repo}/contributors?per_page=100", headers)
+    result["contributor_count"] = len(contributors) if contributors and isinstance(contributors, list) else None
 
     return result
 
 
-def generate_sbom_pip(project_path: str) -> dict:
-    """Generate minimal SBOM for Python project using pip."""
-    result = {"manager": "pip", "packages": [], "transitive_count": 0}
+# ── SBOM generators ──────────────────────────────────────────────────────────
+
+def which(cmd: str) -> str | None:
+    path = shutil.which(cmd)
+    if path:
+        return path
+    if sys.platform == "win32":
+        for ext in (".cmd", ".exe", ".bat"):
+            path = shutil.which(cmd + ext)
+            if path:
+                return path
+    return None
+
+
+def generate_sbom_pip(project_path: str, use_uv: bool = False) -> dict[str, Any]:
+    result: dict[str, Any] = {"manager": "uv" if use_uv else "pip", "packages": [], "transitive_count": 0}
     try:
-        # Try pip list first
+        if use_uv and which("uv"):
+            cmd = ["uv", "pip", "list", "--format=json"]
+            proc = subprocess.run(cmd, cwd=project_path, capture_output=True, text=True, timeout=30)
+            if proc.returncode == 0:
+                packages = json.loads(proc.stdout)
+                result["packages"] = [{"name": p["name"], "version": p["version"]} for p in packages]
+                result["transitive_count"] = len(packages)
+                return result
+        # Fallback to pip
         cmd = [sys.executable, "-m", "pip", "list", "--format=json"]
         proc = subprocess.run(cmd, cwd=project_path, capture_output=True, text=True, timeout=30)
         if proc.returncode == 0:
@@ -157,13 +325,11 @@ def generate_sbom_pip(project_path: str) -> dict:
     return result
 
 
-def generate_sbom_npm(project_path: str) -> dict:
-    """Generate minimal SBOM for Node.js project using npm ls."""
-    result = {"manager": "npm", "packages": [], "transitive_count": 0}
-    npm_cmd = "npm.cmd" if sys.platform == "win32" else "npm"
+def generate_sbom_npm(project_path: str, pm: str = "npm") -> dict[str, Any]:
+    result: dict[str, Any] = {"manager": pm, "packages": [], "transitive_count": 0}
+    pm_cmd = which(pm) or pm
     try:
-        # npm ls --all --json
-        cmd = [npm_cmd, "ls", "--all", "--json"]
+        cmd = [pm_cmd, "ls", "--all", "--json"]
         proc = subprocess.run(cmd, cwd=project_path, capture_output=True, text=True, timeout=60)
         data = json.loads(proc.stdout) if proc.stdout else {}
         deps = data.get("dependencies", {})
@@ -178,73 +344,112 @@ def generate_sbom_npm(project_path: str) -> dict:
             return total
 
         result["transitive_count"] = count_deps(deps)
-        # Top-level only for SBOM list
         result["packages"] = [{"name": name, "version": info.get("version", "unknown")} for name, info in deps.items()]
     except Exception as e:
         result["error"] = str(e)
     return result
 
 
-def generate_sbom_cargo(project_path: str) -> dict:
-    """Generate minimal SBOM for Rust project using cargo tree."""
-    result = {"manager": "cargo", "packages": [], "transitive_count": 0}
+def generate_sbom_cargo(project_path: str) -> dict[str, Any]:
+    result: dict[str, Any] = {"manager": "cargo", "packages": [], "transitive_count": 0}
     try:
         cmd = ["cargo", "tree", "--prefix", "none", "--format", "{p}"]
         proc = subprocess.run(cmd, cwd=project_path, capture_output=True, text=True, timeout=60)
         if proc.returncode == 0:
             lines = [l.strip() for l in proc.stdout.splitlines() if l.strip()]
             result["transitive_count"] = len(lines)
-            # Parse top-level deps from Cargo.toml if possible
             cargo_toml = os.path.join(project_path, "Cargo.toml")
             if os.path.exists(cargo_toml):
-                import tomllib
-                with open(cargo_toml, "rb") as f:
-                    cargo = tomllib.load(f)
-                deps = cargo.get("dependencies", {})
-                result["packages"] = [{"name": name} for name in deps.keys()]
+                try:
+                    import tomllib
+                    with open(cargo_toml, "rb") as f:
+                        cargo = tomllib.load(f)
+                    deps = cargo.get("dependencies", {})
+                    result["packages"] = [{"name": name} for name in deps.keys()]
+                except Exception:
+                    pass
     except Exception as e:
         result["error"] = str(e)
     return result
 
 
+# ── Report printers ──────────────────────────────────────────────────────────
+
 def print_cve_report(vulns: list[dict], package: str, ecosystem: str):
+    summary = summarize_vulns(vulns)
     print(f"\n## CVE Report: {package} ({ecosystem})")
+    print(f"Total vulnerabilities: {summary['total']}")
+    for sev, count in summary["counts"].items():
+        if count > 0:
+            print(f"  {sev}: {count}")
+
     if not vulns:
         print("No known vulnerabilities found in OSV database.")
         return
-    print(f"Found {len(vulns)} known vulnerability(s):\n")
-    for v in vulns:
-        aliases = v.get("aliases", [])
-        cve_id = next((a for a in aliases if a.startswith("CVE-")), v.get("id", "N/A"))
-        severity = v.get("database_specific", {}).get("severity", "unknown")
-        summary = v.get("summary", "No summary")
-        print(f"- **{cve_id}** | Severity: {severity}")
-        print(f"  {summary}")
-        # Affected versions
-        affected = v.get("affected", [])
-        if affected:
-            ranges = affected[0].get("ranges", [])
-            if ranges:
-                events = ranges[0].get("events", [])
-                versions = [e.get("introduced", e.get("fixed", "")) for e in events]
-                print(f"  Affected: {' -> '.join(v for v in versions if v)}")
+
+    print()
+    for v in summary["cves"]:
+        icon = {"CRITICAL": "🔴", "HIGH": "🟠", "MEDIUM": "🟡", "LOW": "🟢", "UNKNOWN": "⚪"}.get(v["severity"], "⚪")
+        print(f"{icon} **{v['id']}** | Severity: {v['severity']}")
+        print(f"   {v['summary']}")
         print()
+
+
+def print_batch_osv_report(results: dict[str, list[dict]], ecosystem: str):
+    print(f"\n## Batch OSV Audit ({ecosystem})")
+    total_vulns = 0
+    has_critical = False
+
+    for pkg, vulns in results.items():
+        summary = summarize_vulns(vulns)
+        total_vulns += summary["total"]
+        if summary["has_critical"] or summary["has_high"]:
+            has_critical = True
+        status = "✅ Clean" if summary["total"] == 0 else f"⚠️ {summary['total']} vulns"
+        print(f"- {pkg}: {status}")
+
+    print(f"\n**Summary**: {len(results)} packages scanned, {total_vulns} total vulnerabilities.")
+    if has_critical:
+        print("🚨 **CRITICAL/HIGH severity vulnerabilities detected. Review immediately.**")
 
 
 def print_github_security_report(owner: str, repo: str, token: str | None = None):
     print(f"\n## GitHub Security Audit: {owner}/{repo}")
     sec = check_github_security(owner, repo, token)
-    print(f"- **Security Policy (SECURITY.md)**: {'Yes' if sec['has_security_policy'] else 'No'}")
-    print(f"- **CI Workflows**: {'Yes' if sec['has_ci_workflows'] else 'No'}")
-    print(f"- **Signed Commits (last 10)**: {sec['signed_commits_ratio']}")
-    print(f"- **Latest Release**: {sec['latest_release_tag']} {'(prerelease)' if sec['latest_release_is_prerelease'] else ''}")
-    print(f"- **Release Signature**: {sec['release_signature_note']}")
-    if sec.get("binary_assets_in_release"):
-        print(f"- **Binary Assets in Release**: {', '.join(sec['binary_assets_in_release'])}")
-    print(f"- **Dependency Update Tool**: {'Dependabot' if sec['has_dependabot'] else ''} {'Renovate' if sec['has_renovate'] else ''} {'None' if not sec['has_dependabot'] and not sec['has_renovate'] else ''}")
+
+    checks = [
+        ("Security Policy (SECURITY.md)", sec.get("has_security_policy")),
+        ("CI Workflows", sec.get("has_ci_workflows")),
+        ("SAST / CodeQL", sec.get("has_sast")),
+        ("Branch Protection", sec.get("has_branch_protection")),
+        ("PR Review Required", sec.get("requires_pr_review")),
+        ("Dependabot", sec.get("has_dependabot")),
+        ("Renovate", sec.get("has_renovate")),
+    ]
+
+    for label, val in checks:
+        icon = "✅" if val else "❌"
+        print(f"{icon} {label}: {'Yes' if val else 'No'}")
+
+    ratio = sec.get("signed_commits_ratio", 0)
+    print(f"{'✅' if ratio >= 0.5 else '⚠️' if ratio > 0 else '❌'} Signed Commits (last 10): {ratio:.0%}")
+
+    print(f"\n- **Latest Release**: {sec.get('latest_release_tag', 'N/A')}")
+    if sec.get("latest_release_is_prerelease"):
+        print("  ⚠️ Latest release is a prerelease")
+    if sec.get("binary_assets"):
+        print(f"  ⚠️ Binary assets: {', '.join(sec['binary_assets'])}")
+
+    print(f"\n- **Release Signature**: {sec.get('release_signature_note', 'N/A')}")
+
+    contrib = sec.get("contributor_count")
+    if contrib is not None:
+        print(f"- **Contributors**: {contrib}")
+        if contrib <= 1:
+            print("  ⚠️ Single contributor  -  bus factor risk")
 
 
-def print_sbom_report(sbom: dict):
+def print_sbom_report(sbom: dict[str, Any]):
     print(f"\n## SBOM Report ({sbom['manager']})")
     if "error" in sbom:
         print(f"Error: {sbom['error']}")
@@ -258,30 +463,36 @@ def print_sbom_report(sbom: dict):
         if len(sbom["packages"]) > 20:
             print(f"  ... and {len(sbom['packages']) - 20} more")
 
+    if sbom["transitive_count"] > 50:
+        print(f"\n⚠️ High transitive dependency count ({sbom['transitive_count']}). Evaluate supply-chain attack surface.")
+
+
+# ── CLI ──────────────────────────────────────────────────────────────────────
 
 def main():
-    parser = argparse.ArgumentParser(description="Open-source security audit tool")
+    parser = argparse.ArgumentParser(description="Open-source security audit tool (v2)")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    # github audit
     gh = sub.add_parser("github", help="Audit GitHub repository security posture")
     gh.add_argument("repo", help="Owner/repo, e.g. axios/axios")
     gh.add_argument("--token", help="GitHub personal access token")
 
-    # pypi audit
     pypi = sub.add_parser("pypi", help="Check PyPI package for CVEs")
     pypi.add_argument("package", help="PyPI package name")
     pypi.add_argument("--version", help="Specific version to check")
 
-    # npm audit
     npm = sub.add_parser("npm", help="Check npm package for CVEs")
     npm.add_argument("package", help="npm package name")
     npm.add_argument("--version", help="Specific version to check")
 
-    # sbom
-    sbom = sub.add_parser("sbom", help="Generate minimal SBOM for a project")
-    sbom.add_argument("path", help="Project directory path")
-    sbom.add_argument("--pm", choices=["pip", "npm", "cargo"], required=True, help="Package manager")
+    sbom_cmd = sub.add_parser("sbom", help="Generate minimal SBOM for a project")
+    sbom_cmd.add_argument("path", help="Project directory path")
+    sbom_cmd.add_argument("--pm", choices=["pip", "npm", "pnpm", "yarn", "cargo", "uv"],
+                          required=True, help="Package manager")
+
+    batch = sub.add_parser("batch-osv", help="Batch check multiple packages via OSV")
+    batch.add_argument("ecosystem", choices=["PyPI", "npm", "cargo", "Go"], help="Package ecosystem")
+    batch.add_argument("packages", nargs="+", help="Package names to check")
 
     args = parser.parse_args()
 
@@ -289,22 +500,26 @@ def main():
         owner, repo = args.repo.split("/")
         print_github_security_report(owner, repo, args.token)
     elif args.command == "pypi":
-        vulns = check_osv_pypi(args.package, args.version)
+        vulns = query_osv_single(args.package, "PyPI", args.version)
         print_cve_report(vulns, args.package, "PyPI")
     elif args.command == "npm":
-        vulns = check_osv_npm(args.package, args.version)
+        vulns = query_osv_single(args.package, "npm", args.version)
         print_cve_report(vulns, args.package, "npm")
     elif args.command == "sbom":
-        if args.pm == "pip":
-            sbom = generate_sbom_pip(args.path)
-        elif args.pm == "npm":
-            sbom = generate_sbom_npm(args.path)
+        if args.pm in ("pip", "uv"):
+            sbom = generate_sbom_pip(args.path, use_uv=(args.pm == "uv"))
+        elif args.pm in ("npm", "pnpm", "yarn"):
+            sbom = generate_sbom_npm(args.path, pm=args.pm)
         elif args.pm == "cargo":
             sbom = generate_sbom_cargo(args.path)
         else:
             print("Unsupported package manager", file=sys.stderr)
             sys.exit(1)
         print_sbom_report(sbom)
+    elif args.command == "batch-osv":
+        pkgs = [(p, None) for p in args.packages]
+        results = query_osv_batch(args.ecosystem, pkgs)
+        print_batch_osv_report(results, args.ecosystem)
 
 
 if __name__ == "__main__":
