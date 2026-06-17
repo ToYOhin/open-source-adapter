@@ -1,0 +1,52 @@
+name: OSS Audit
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.14']
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install pytest
+        run: pip install pytest
+
+      - name: Cache OSS eval data
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/oss-eval
+          key: oss-eval-${{ runner.os }}-${{ hashFiles('scripts/*.py') }}
+          restore-keys: |
+            oss-eval-${{ runner.os }}-
+
+      - name: Run unit tests
+        run: python -m pytest tests/ -v
+
+      - name: Smoke test oss_eval.py (no token, best effort)
+        run: python scripts/oss_eval.py https://github.com/axios/axios --json
+        timeout-minutes: 3
+        continue-on-error: true
+
+      - name: Smoke test oss_analyze.py (no token, best effort)
+        run: python scripts/oss_analyze.py https://github.com/axios/axios --json
+        timeout-minutes: 3
+        continue-on-error: true
+
+      - name: Smoke test oss_security.py (batch-osv)
+        run: python scripts/oss_security.py batch-osv PyPI requests
+        timeout-minutes: 2
