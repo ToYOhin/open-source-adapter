@@ -31,7 +31,7 @@ from typing import Any
 # Reuse oss_eval v2 scoring logic
 from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
 from oss_eval import (
-    EvalResult, ScoreDimension, github_api, parse_github_url,
+    EvalResult, ScoreDimension, github_api,
     render_json, calc_grade, days_since,
     score_license, score_activity, score_community,
     score_governance, score_risk,
