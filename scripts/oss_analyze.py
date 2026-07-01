@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from oss_eval import parse_github_url, github_api
+from oss_platform import parse_repo_url, create_adapter
 
 
 @dataclass
@@ -243,13 +244,14 @@ def determine_maintenance_status(
 
 
 def analyze(
-    owner: str, repo: str, url: str, token: str | None = None, use_cache: bool = True
+    owner: str, repo: str, url: str, token: str | None = None, use_cache: bool = True, adapter=None
 ) -> AnalysisResult:
     """Main analysis entrypoint."""
     result = AnalysisResult(owner=owner, repo=repo, url=url)
+    if adapter is None:
+        adapter = create_adapter(url, token, use_cache=use_cache)
 
-    # Fetch repo info for maintenance signals
-    info = github_api(f"/repos/{owner}/{repo}", token, use_cache=use_cache)
+    info = adapter.fetch_repo_info()
     if info is None:
         raise RuntimeError(f"Could not fetch repo info for {owner}/{repo}")
 
@@ -261,7 +263,7 @@ def analyze(
         latest_commit_days = (datetime.now(timezone.utc) - dt).days
 
     # Releases
-    releases = github_api(f"/repos/{owner}/{repo}/releases?per_page=1", token, use_cache=use_cache)
+    releases = adapter.fetch_releases(per_page=1)
     latest_release_date = None
     if releases and isinstance(releases, list) and len(releases) > 0:
         published = releases[0].get("published_at")
@@ -271,12 +273,12 @@ def analyze(
         result.latest_version_date = latest_release_date or ""
 
     # README
-    readme_text = fetch_readme(owner, repo, token, use_cache=use_cache)
+    readme_text = adapter.fetch_readme()
     if readme_text:
         result.readme = extract_readme_info(readme_text)
 
     # CHANGELOG
-    changelog_text = fetch_changelog(owner, repo, token, use_cache=use_cache)
+    changelog_text = adapter.fetch_changelog()
     if changelog_text:
         result.changelog = extract_changelog_entries(changelog_text)
 
@@ -372,24 +374,27 @@ def render_json(result: AnalysisResult) -> str:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Analyze a GitHub project's README and CHANGELOG")
-    parser.add_argument("url", help="GitHub repository URL")
+    parser = argparse.ArgumentParser(description="Analyze a project's README and CHANGELOG (GitHub + GitLab)")
+    parser.add_argument("url", help="Repository URL (GitHub or GitLab)")
     parser.add_argument("--token", help="GitHub personal access token")
     parser.add_argument("--json", action="store_true", help="Output JSON instead of Markdown")
     parser.add_argument("--no-cache", action="store_true", help="Skip local cache")
+    parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
     args = parser.parse_args()
 
     try:
-        owner, repo = parse_github_url(args.url)
+        platform, host, owner, repo = parse_repo_url(args.url)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+
+    adapter = create_adapter(args.url, args.token, gitlab_url=args.gitlab_url, use_cache=not args.no_cache)
 
     print(f"Analyzing {owner}/{repo} ...", file=sys.stderr)
     start = time.time()
 
     try:
-        result = analyze(owner, repo, args.url, args.token, use_cache=not args.no_cache)
+        result = analyze(owner, repo, args.url, args.token, use_cache=not args.no_cache, adapter=adapter)
     except RuntimeError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)

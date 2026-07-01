@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Any
 
 # Reuse oss_eval v2 scoring logic
+from oss_platform import parse_repo_url, create_adapter
 from oss_eval import (
     EvalResult, ScoreDimension, github_api, parse_github_url,
     render_json, calc_grade, days_since,
@@ -44,10 +45,10 @@ class ComparisonResult:
     recommendations: list[dict[str, Any]]
 
 
-def evaluate_repo(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True) -> EvalResult:
+def evaluate_repo(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True, adapter=None) -> EvalResult:
     """Full evaluation (simplified inline to avoid circular import issues with oss_score)."""
     from oss_score import evaluate_with_weights, DEFAULT_WEIGHTS
-    return evaluate_with_weights(owner, repo, url, token, DEFAULT_WEIGHTS, use_cache=use_cache)
+    return evaluate_with_weights(owner, repo, url, token, DEFAULT_WEIGHTS, use_cache=use_cache, adapter=adapter)
 
 
 def rank_results(results: list[EvalResult]) -> list[EvalResult]:
@@ -264,11 +265,12 @@ def main():
     results = []
     for url in urls:
         try:
-            owner, repo = parse_github_url(url)
+            platform, host, owner, repo = parse_repo_url(url)
             print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
-            result = evaluate_repo(owner, repo, url, args.token, use_cache=not args.no_cache)
+            adapter = create_adapter(url, args.token, use_cache=not args.no_cache)
+            result = evaluate_repo(owner, repo, url, args.token, use_cache=not args.no_cache, adapter=adapter)
             results.append(result)
-            time.sleep(0.5)  # Be polite to GitHub API
+            time.sleep(0.5)
         except Exception as e:
             print(f"[ERROR] {url}: {e}", file=sys.stderr)
 

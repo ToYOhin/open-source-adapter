@@ -65,6 +65,7 @@ def set(key: str, data: Any) -> None:
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(entry, f, ensure_ascii=False, indent=2)
+        enforce_size_limit()
     except OSError as e:
         print(f"[WARN] Cache write failed: {e}", file=sys.stderr)
 
@@ -90,3 +91,45 @@ def stats() -> dict[str, int]:
     files = list(CACHE_DIR.glob("*.json"))
     total_size = sum(f.stat().st_size for f in files)
     return {"entries": len(files), "size_bytes": total_size}
+
+def get_with_fallback(key: str, fetch_fn, ttl: int = DEFAULT_TTL_SECONDS):
+    """Try cache first; if miss, call fetch_fn and cache result."""
+    cached = get(key, ttl=ttl)
+    if cached is not None:
+        return cached
+    data = fetch_fn()
+    if data is not None:
+        set(key, data)
+    return data
+
+
+def prefetch(keys, fetch_fn, ttl: int = DEFAULT_TTL_SECONDS) -> int:
+    """Batch fetch missing keys and store them. Returns count fetched."""
+    fetched = 0
+    for key in keys:
+        if get(key, ttl=ttl) is None:
+            data = fetch_fn(key)
+            if data is not None:
+                set(key, data)
+                fetched += 1
+    return fetched
+
+
+def enforce_size_limit(max_bytes: int = 100 * 1024 * 1024) -> int:
+    """LRU eviction: remove oldest files until total size <= max_bytes."""
+    if not CACHE_DIR.exists():
+        return 0
+    files = [(f, f.stat().st_mtime, f.stat().st_size) for f in CACHE_DIR.glob("*.json")]
+    files.sort(key=lambda x: x[1])  # oldest first
+    total = sum(sz for _, _, sz in files)
+    removed = 0
+    while total > max_bytes and files:
+        f, _, sz = files.pop(0)
+        try:
+            f.unlink()
+            total -= sz
+            removed += 1
+        except OSError:
+            pass
+    return removed
+

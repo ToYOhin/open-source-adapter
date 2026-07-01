@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from oss_cache import get as cache_get, set as cache_set
+from oss_platform import parse_repo_url, create_adapter
 
 
 def parse_github_url(url: str) -> tuple[str, str]:
@@ -374,19 +375,21 @@ def score_risk(
 
 # ── Main evaluation ──────────────────────────────────────────────────────────
 
-def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True) -> EvalResult:
+def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True, adapter=None) -> EvalResult:
     result = EvalResult(owner=owner, repo=repo, url=url)
+    if adapter is None:
+        adapter = create_adapter(url, token, use_cache=use_cache)
 
-    info = github_api(f"/repos/{owner}/{repo}", token, use_cache=use_cache)
+    info = adapter.fetch_repo_info()
     if info is None:
         raise RuntimeError(f"Could not fetch repo info for {owner}/{repo}")
 
     # Basic data
-    commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=1", token, use_cache=use_cache)
+    commits = adapter.fetch_commits(per_page=1)
     latest_commit = commits[0]["commit"]["committer"]["date"] if commits else None
     latest_commit_days = days_since(latest_commit)
 
-    releases = github_api(f"/repos/{owner}/{repo}/releases?per_page=30", token, use_cache=use_cache)
+    releases = adapter.fetch_releases(per_page=30)
     release_count_12m = 0
     if releases and isinstance(releases, list):
         now = datetime.now(timezone.utc)
@@ -398,10 +401,10 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
                     release_count_12m += 1
 
     # Security & governance
-    security_md = github_api(f"/repos/{owner}/{repo}/contents/SECURITY.md", token, use_cache=use_cache)
+    security_md = adapter.fetch_file("SECURITY.md")
     has_security_policy = security_md is not None
 
-    workflows = github_api(f"/repos/{owner}/{repo}/contents/.github/workflows", token, use_cache=use_cache)
+    workflows = adapter.fetch_directory(".github/workflows")
     has_ci = workflows is not None and isinstance(workflows, list) and len(workflows) > 0
 
     has_sast = False
@@ -414,7 +417,7 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
                 break
 
     default_branch = info.get("default_branch", "main")
-    branch_protection = github_api(f"/repos/{owner}/{repo}/branches/{default_branch}/protection", token, use_cache=use_cache)
+    branch_protection = adapter.fetch_branch_protection(default_branch)
     has_branch_protection = branch_protection is not None
 
     requires_pr_review = False
@@ -422,13 +425,13 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
         reviews = branch_protection.get("required_pull_request_reviews")
         requires_pr_review = reviews is not None
 
-    dependabot = github_api(f"/repos/{owner}/{repo}/contents/.github/dependabot.yml", token, use_cache=use_cache)
-    renovate = github_api(f"/repos/{owner}/{repo}/contents/renovate.json", token, use_cache=use_cache)
+    dependabot = adapter.fetch_file(".github/dependabot.yml")
+    renovate = adapter.fetch_file("renovate.json")
     has_dependabot = dependabot is not None
     has_renovate = renovate is not None
     has_dep_update_tool = has_dependabot or has_renovate
 
-    recent_commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=10", token, use_cache=use_cache)
+    recent_commits = adapter.fetch_commits(per_page=10)
     signed_count = 0
     if recent_commits and isinstance(recent_commits, list):
         signed_count = sum(
@@ -438,7 +441,7 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
     signed_ratio = signed_count / 10 if recent_commits and isinstance(recent_commits, list) else 0
 
     # Contributors
-    contributors_page = github_api(f"/repos/{owner}/{repo}/contributors?per_page=100", token, use_cache=use_cache)
+    contributors_page = adapter.fetch_contributors(per_page=100)
     contributor_count = len(contributors_page) if contributors_page and isinstance(contributors_page, list) else None
 
     # Dependency files
@@ -450,7 +453,7 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
     ]
     detected_deps = []
     for dep_file in dep_files:
-        content = github_api(f"/repos/{owner}/{repo}/contents/{dep_file}", token, use_cache=use_cache)
+        content = adapter.fetch_file(dep_file)
         if content is not None:
             detected_deps.append(dep_file)
 
@@ -475,6 +478,11 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
         has_renovate, has_dependabot,
     )
     dim_risk = score_risk(archived, binary_assets, license_spdx, latest_commit_days, detected_deps, size_kb)
+
+    # GitLab Risk downgrade: platform lacks Security Advisories
+    if not adapter.has_security_advisories():
+        dim_risk.score = max(0, dim_risk.score - 10)
+        dim_risk.details.append("Platform lacks Security Advisories (GitLab) (-10)")
 
     result.dimensions = [dim_license, dim_activity, dim_community, dim_governance, dim_risk]
     result.total_score = sum(d.weighted() for d in result.dimensions)
@@ -657,12 +665,13 @@ def render_json(result: EvalResult) -> str:
 # ── CLI ──────────────────────────────────────────────────────────────────────
 
 def main():
-    parser = argparse.ArgumentParser(description="Evaluate a GitHub open-source project (v2)")
-    parser.add_argument("url", help="GitHub repository URL")
+    parser = argparse.ArgumentParser(description="Evaluate an open-source project (v2, GitHub + GitLab)")
+    parser.add_argument("url", help="Repository URL (GitHub or GitLab)")
     parser.add_argument("--output", "-o", help="Write evaluation to file")
-    parser.add_argument("--token", help="GitHub personal access token for higher rate limits")
+    parser.add_argument("--token", help="Personal access token for API rate limits")
     parser.add_argument("--json", action="store_true", help="Output JSON instead of Markdown")
-    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from GitHub API")
+    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from API")
+    parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
     parser.add_argument("--clear-cache", action="store_true", help="Clear local cache and exit")
     args = parser.parse_args()
 
@@ -673,16 +682,18 @@ def main():
         sys.exit(0)
 
     try:
-        owner, repo = parse_github_url(args.url)
+        platform, host, owner, repo = parse_repo_url(args.url)
     except ValueError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
+
+    adapter = create_adapter(args.url, args.token, gitlab_url=args.gitlab_url, use_cache=not args.no_cache)
 
     print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
     start = time.time()
 
     try:
-        result = evaluate(owner, repo, args.url, args.token, use_cache=not args.no_cache)
+        result = evaluate(owner, repo, args.url, args.token, use_cache=not args.no_cache, adapter=adapter)
     except RuntimeError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)

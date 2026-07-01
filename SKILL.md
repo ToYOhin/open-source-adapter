@@ -33,8 +33,8 @@ description: Evaluate, integrate, adapt, and maintain open-source projects in yo
 
 | 脚本 | 用途 | 关键参数 |
 |---|---|---|
-| `oss_eval.py <url>` | 五维评分 + A-F 等级 | `--json`, `--token`, `--output`, `--no-cache`, `--clear-cache` |
-| `oss_score.py <url>` | 可定制权重评分 | `--weights`, `--batch`, `--from-eval`, `--no-cache` |
+| `oss_eval.py <url>` | 五维评分 + A-F 等级（支持 GitHub / GitLab / 自建 GitLab） | `--json`, `--token`, `--output`, `--no-cache`, `--clear-cache`, `--gitlab-url` |
+| `oss_score.py <url>` | 可定制权重评分，含预设场景 | `--weights`, `--preset`, `--batch`, `--from-eval`, `--no-cache` |
 | `oss_compare.py <urls...>` | 多项目对比 + 推荐 | `--from-file`, `--recommend`, `--json`, `--no-cache` |
 | `oss_analyze.py <url>` | README/CHANGELOG 提取 + 维护状态 | `--json`, `--token`, `--no-cache` |
 | `oss_security.py github <repo>` | GitHub 安全 posture 审计 | `--token` |
@@ -43,6 +43,8 @@ description: Evaluate, integrate, adapt, and maintain open-source projects in yo
 | `oss_security.py sbom <path>` | 最小 SBOM 生成 | `--pm pip/npm/pnpm/yarn/cargo/uv` |
 | `oss_quickstart.py <pm> <pkg>` | 临时目录快速安装 + smoke test | `--import-test`, `--timeout`, `--no-venv` |
 | `oss_integrate.py` | 自动生成适配层模板 | `--language`, `--package`, `--adapter-name` |
+| `oss_platform.py` | 平台抽象层（GitHubAdapter / GitLabAdapter），被 eval/analyze/compare 内部调用 | — |
+| `oss_cache.py` | 本地磁盘缓存（TTL / LRU 容量淘汰 / 批量预热 / stats / 容错） | `get_with_fallback()`, `prefetch()`, `enforce_size_limit()` |
 
 ## 单元测试
 
@@ -56,6 +58,8 @@ python -m pytest tests/ -v
 - **test_oss_score.py**: parse_weights 归一化、reweight_from_eval JSON 重算
 - **test_oss_cache.py**: TTL 过期、clear/stats、损坏文件容错
 - **test_oss_analyze.py**: README/CHANGELOG 提取纯函数（无 API 依赖）
+- **test_oss_cache_advanced.py**: get_with_fallback、prefetch、LRU 容量淘汰（8 tests）
+- **test_oss_platform.py**: URL 解析、GitHub/GitLab adapter 创建、GitLabAdapter mock 响应（13 tests）
 
 ## 参考资料
 

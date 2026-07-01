@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 # Import scoring logic from oss_eval v2
+from oss_platform import parse_repo_url, create_adapter
 from oss_eval import (
     ScoreDimension, EvalResult, calc_grade,
     score_license, score_activity, score_community,
@@ -47,6 +48,13 @@ DEFAULT_WEIGHTS = {
     "Community": 20,
     "Governance": 25,
     "Risk": 15,
+}
+
+
+PRESETS = {
+    "default": dict(DEFAULT_WEIGHTS),
+    "enterprise": {"License": 20, "Activity": 15, "Community": 15, "Governance": 30, "Risk": 20},
+    "startup": {"License": 10, "Activity": 35, "Community": 25, "Governance": 15, "Risk": 15},
 }
 
 
@@ -77,18 +85,20 @@ def parse_weights(s: str) -> dict[str, int]:
     return weights
 
 
-def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, weights: dict[str, int], use_cache: bool = True) -> EvalResult:
+def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, weights: dict[str, int], use_cache: bool = True, adapter=None) -> EvalResult:
     """Run full evaluation with custom weights."""
-    # Reuse oss_eval logic but override weights at the end
-    info = github_api(f"/repos/{owner}/{repo}", token, use_cache=use_cache)
+    if adapter is None:
+        adapter = create_adapter(url, token, use_cache=use_cache)
+
+    info = adapter.fetch_repo_info()
     if info is None:
         raise RuntimeError(f"Could not fetch repo info for {owner}/{repo}")
 
-    commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=1", token, use_cache=use_cache)
+    commits = adapter.fetch_commits(per_page=1)
     latest_commit = commits[0]["commit"]["committer"]["date"] if commits else None
     latest_commit_days = days_since(latest_commit)
 
-    releases = github_api(f"/repos/{owner}/{repo}/releases?per_page=30", token, use_cache=use_cache)
+    releases = adapter.fetch_releases(per_page=30)
     release_count_12m = 0
     if releases and isinstance(releases, list):
         now = datetime.now(timezone.utc)
@@ -99,10 +109,10 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
                 if (now - dt).days <= 365:
                     release_count_12m += 1
 
-    security_md = github_api(f"/repos/{owner}/{repo}/contents/SECURITY.md", token, use_cache=use_cache)
+    security_md = adapter.fetch_file("SECURITY.md")
     has_security_policy = security_md is not None
 
-    workflows = github_api(f"/repos/{owner}/{repo}/contents/.github/workflows", token, use_cache=use_cache)
+    workflows = adapter.fetch_directory(".github/workflows")
     has_ci = workflows is not None and isinstance(workflows, list) and len(workflows) > 0
 
     has_sast = False
@@ -115,7 +125,7 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
                 break
 
     default_branch = info.get("default_branch", "main")
-    branch_protection = github_api(f"/repos/{owner}/{repo}/branches/{default_branch}/protection", token, use_cache=use_cache)
+    branch_protection = adapter.fetch_branch_protection(default_branch)
     has_branch_protection = branch_protection is not None
 
     requires_pr_review = False
@@ -123,13 +133,13 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
         reviews = branch_protection.get("required_pull_request_reviews")
         requires_pr_review = reviews is not None
 
-    dependabot = github_api(f"/repos/{owner}/{repo}/contents/.github/dependabot.yml", token, use_cache=use_cache)
-    renovate = github_api(f"/repos/{owner}/{repo}/contents/renovate.json", token, use_cache=use_cache)
+    dependabot = adapter.fetch_file(".github/dependabot.yml")
+    renovate = adapter.fetch_file("renovate.json")
     has_dependabot = dependabot is not None
     has_renovate = renovate is not None
     has_dep_update_tool = has_dependabot or has_renovate
 
-    recent_commits = github_api(f"/repos/{owner}/{repo}/commits?per_page=10", token, use_cache=use_cache)
+    recent_commits = adapter.fetch_commits(per_page=10)
     signed_count = 0
     if recent_commits and isinstance(recent_commits, list):
         signed_count = sum(
@@ -138,7 +148,7 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
         )
     signed_ratio = signed_count / 10 if recent_commits and isinstance(recent_commits, list) else 0
 
-    contributors_page = github_api(f"/repos/{owner}/{repo}/contributors?per_page=100", token, use_cache=use_cache)
+    contributors_page = adapter.fetch_contributors(per_page=100)
     contributor_count = len(contributors_page) if contributors_page and isinstance(contributors_page, list) else None
 
     dep_files = [
@@ -149,7 +159,7 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
     ]
     detected_deps = []
     for dep_file in dep_files:
-        content = github_api(f"/repos/{owner}/{repo}/contents/{dep_file}", token, use_cache=use_cache)
+        content = adapter.fetch_file(dep_file)
         if content is not None:
             detected_deps.append(dep_file)
 
@@ -172,6 +182,11 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
         has_renovate, has_dependabot,
     )
     dim_risk = score_risk(archived, binary_assets, license_spdx, latest_commit_days, detected_deps, size_kb)
+
+    # GitLab Risk downgrade
+    if not adapter.has_security_advisories():
+        dim_risk.score = max(0, dim_risk.score - 10)
+        dim_risk.details.append("Platform lacks Security Advisories (GitLab) (-10)")
 
     # Apply custom weights
     name_to_dim = {
@@ -273,7 +288,7 @@ def reweight_from_eval(eval_json_path: str, weights: dict[str, int]) -> EvalResu
     return result
 
 
-def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], use_cache: bool = True) -> list[EvalResult]:
+def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], use_cache: bool = True, adapter=None) -> list[EvalResult]:
     """Evaluate multiple repos from a text file (one URL per line)."""
     results = []
     with open(url_file, "r", encoding="utf-8") as f:
@@ -281,9 +296,10 @@ def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], us
 
     for url in urls:
         try:
-            owner, repo = parse_github_url(url)
+            platform, host, owner, repo = parse_repo_url(url)
             print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
-            result = evaluate_with_weights(owner, repo, url, token, weights, use_cache=use_cache)
+            adapter = create_adapter(url, token, use_cache=use_cache)
+            result = evaluate_with_weights(owner, repo, url, token, weights, use_cache=use_cache, adapter=adapter)
             results.append(result)
         except Exception as e:
             print(f"[ERROR] Failed to evaluate {url}: {e}", file=sys.stderr)
@@ -325,17 +341,32 @@ def render_batch_markdown(results: list[EvalResult]) -> str:
 
 def main():
     parser = argparse.ArgumentParser(description="Customizable OSS scoring engine")
-    parser.add_argument("url", nargs="?", help="GitHub repository URL")
+    parser.add_argument("url", nargs="?", help="Repository URL (GitHub or GitLab)")
     parser.add_argument("--from-eval", help="Path to oss_eval.py v2 JSON output to reweight")
     parser.add_argument("--weights", help="Custom weights, e.g. 'Activity:30,Community:15'")
-    parser.add_argument("--batch", help="File with one GitHub URL per line")
+    parser.add_argument("--batch", help="File with one URL per line (GitHub or GitLab)")
     parser.add_argument("--token", help="GitHub personal access token")
     parser.add_argument("--output", "-o", help="Write output to file")
     parser.add_argument("--json", action="store_true", help="Output JSON")
-    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from GitHub API")
+    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from API")
+    parser.add_argument("--preset", choices=list(PRESETS.keys()), help="Scoring preset (default/enterprise/startup)")
+    parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
     args = parser.parse_args()
 
+    preset_weights = PRESETS.get(args.preset, {})
     weights = parse_weights(args.weights or "")
+    if preset_weights:
+        for k, v in preset_weights.items():
+            if args.weights and k in args.weights:
+                continue
+            weights[k] = v
+        total = sum(weights.values())
+        if total != 100:
+            weights = {k: int(round(v / total * 100)) for k, v in weights.items()}
+            diff = 100 - sum(weights.values())
+            if diff != 0:
+                max_key = max(weights, key=weights.get)
+                weights[max_key] += diff
 
     if args.from_eval:
         result = reweight_from_eval(args.from_eval, weights)
@@ -348,11 +379,12 @@ def main():
         ) if args.json else render_batch_markdown(results)
     elif args.url:
         try:
-            owner, repo = parse_github_url(args.url)
+            platform, host, owner, repo = parse_repo_url(args.url)
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
-        result = evaluate_with_weights(owner, repo, args.url, args.token, weights, use_cache=not args.no_cache)
+        adapter = create_adapter(args.url, args.token, gitlab_url=args.gitlab_url, use_cache=not args.no_cache)
+        result = evaluate_with_weights(owner, repo, args.url, args.token, weights, use_cache=not args.no_cache, adapter=adapter)
         output = render_json(result) if args.json else render_markdown(result)
     else:
         parser.print_help()
