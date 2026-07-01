@@ -37,7 +37,7 @@ from oss_eval import (
     ScoreDimension, EvalResult, calc_grade,
     score_license, score_activity, score_community,
     score_governance, score_risk,
-    github_api, parse_github_url, days_since,
+    github_api, days_since,
     render_markdown, render_json,
 )
 
@@ -345,14 +345,8 @@ def main():
     parser.add_argument("--from-eval", help="Path to oss_eval.py v2 JSON output to reweight")
     parser.add_argument("--weights", help="Custom weights, e.g. 'Activity:30,Community:15'")
     parser.add_argument("--batch", help="File with one URL per line (GitHub or GitLab)")
-    parser.add_argument("--token", help="GitHub personal access token")
-    parser.add_argument("--output", "-o", help="Write output to file")
-    parser.add_argument("--json", action="store_true", help="Output JSON")
-    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from API")
-    parser.add_argument("--preset", choices=list(PRESETS.keys()), help="Scoring preset (default/enterprise/startup)")
-    parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only")
-    parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed progress")
-    parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
+    from oss_common import add_common_args
+    add_common_args(parser)
     args = parser.parse_args()
 
     preset_weights = PRESETS.get(args.preset, {})
@@ -403,7 +397,5 @@ def main():
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(output)
         print(f"\nSaved to: {args.output}", file=sys.stderr)
-
-
-if __name__ == "__main__":
-    main()
+    from oss_common import write_output
+    write_output(output, args.output)

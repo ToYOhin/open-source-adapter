@@ -294,13 +294,9 @@ def main():
         print_api_stats()
 
     output = render_comparison_json(comp) if args.json else render_comparison_markdown(comp, verbose=args.verbose)
-    print(output)
-
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(output)
-        print(f"\nSaved to: {args.output}", file=sys.stderr)
-
+    from oss_common import write_output
+    output = render_comparison_json(comp) if args.json else render_comparison_markdown(comp, verbose=args.verbose)
+    write_output(output, args.output)
 
 if __name__ == "__main__":
     main()

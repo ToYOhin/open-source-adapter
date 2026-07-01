@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from oss_eval import parse_github_url, github_api
+from oss_eval import github_api
 from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
 
 

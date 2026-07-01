@@ -28,13 +28,6 @@ from oss_cache import get as cache_get, set as cache_set
 from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
 
 
-def parse_github_url(url: str) -> tuple[str, str]:
-    m = re.match(r"https?://github\.com/([^/]+)/([^/]+)/?.*", url)
-    if not m:
-        raise ValueError(f"Invalid GitHub URL: {url}")
-    return m.group(1), m.group(2)
-
-
 def github_api(path: str, token: str | None = None, timeout: int = 15, use_cache: bool = True) -> dict | list | None:
     headers = {"Accept": "application/vnd.github.v3+json", "User-Agent": "oss-eval/2.0"}
     if token:
@@ -667,14 +660,8 @@ def render_json(result: EvalResult) -> str:
 def main():
     parser = argparse.ArgumentParser(description="Evaluate an open-source project (v2, GitHub + GitLab)")
     parser.add_argument("url", help="Repository URL (GitHub or GitLab)")
-    parser.add_argument("--output", "-o", help="Write evaluation to file")
-    parser.add_argument("--token", help="Personal access token for API rate limits")
-    parser.add_argument("--json", action="store_true", help="Output JSON instead of Markdown")
-    parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from API")
-    parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only, no network requests")
-    parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed progress and API stats")
-    parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
-    parser.add_argument("--clear-cache", action="store_true", help="Clear local cache and exit")
+    from oss_common import add_common_args
+    add_common_args(parser)
     args = parser.parse_args()
 
     from oss_cache import clear as cache_clear
@@ -710,13 +697,9 @@ def main():
     if args.verbose:
         print_api_stats()
 
+    from oss_common import write_output
     output = render_json(result) if args.json else render_markdown(result)
-    print(output)
-
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(output)
-        print(f"\nSaved to: {args.output}", file=sys.stderr)
+    write_output(output, args.output)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """
 oss_quickstart.py: 在临时目录快速安装并验证一个包。
 
