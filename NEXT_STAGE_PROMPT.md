@@ -3,7 +3,7 @@
 ## Current State (Verified)
 
 - **Git repo**: H:\codex-output\open-source-adapter-tmp (master, pushed)
-- **Remote**: https://github.com/ToYOhin/open-source-adapter (PRIVATE, commit e535b1f)
+- **Remote**: https://github.com/ToYOhin/open-source-adapter (PRIVATE, commit e544fba)
 - **Tests**: 126 passed (python -m pytest tests/ -v)
 - **Local skill**: C:\Users\HP\.codex\skills\open-source-adapter\
 
