@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 # Import scoring logic from oss_eval v2
-from oss_platform import parse_repo_url, create_adapter
+from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
 from oss_eval import (
     ScoreDimension, EvalResult, calc_grade,
     score_license, score_activity, score_community,
@@ -85,10 +85,10 @@ def parse_weights(s: str) -> dict[str, int]:
     return weights
 
 
-def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, weights: dict[str, int], use_cache: bool = True, adapter=None) -> EvalResult:
+def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, weights: dict[str, int], use_cache: bool = True, offline: bool = False, adapter=None) -> EvalResult:
     """Run full evaluation with custom weights."""
     if adapter is None:
-        adapter = create_adapter(url, token, use_cache=use_cache)
+        adapter = create_adapter(url, token, use_cache=use_cache, offline=offline)
 
     info = adapter.fetch_repo_info()
     if info is None:
@@ -288,7 +288,7 @@ def reweight_from_eval(eval_json_path: str, weights: dict[str, int]) -> EvalResu
     return result
 
 
-def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], use_cache: bool = True, adapter=None) -> list[EvalResult]:
+def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], use_cache: bool = True, offline: bool = False, adapter=None) -> list[EvalResult]:
     """Evaluate multiple repos from a text file (one URL per line)."""
     results = []
     with open(url_file, "r", encoding="utf-8") as f:
@@ -298,7 +298,7 @@ def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], us
         try:
             platform, host, owner, repo = parse_repo_url(url)
             print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
-            adapter = create_adapter(url, token, use_cache=use_cache)
+            adapter = create_adapter(url, token, use_cache=use_cache, offline=offline)
             result = evaluate_with_weights(owner, repo, url, token, weights, use_cache=use_cache, adapter=adapter)
             results.append(result)
         except Exception as e:
@@ -350,6 +350,8 @@ def main():
     parser.add_argument("--json", action="store_true", help="Output JSON")
     parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from API")
     parser.add_argument("--preset", choices=list(PRESETS.keys()), help="Scoring preset (default/enterprise/startup)")
+    parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed progress")
     parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
     args = parser.parse_args()
 
@@ -372,7 +374,7 @@ def main():
         result = reweight_from_eval(args.from_eval, weights)
         output = render_json(result) if args.json else render_markdown(result)
     elif args.batch:
-        results = batch_evaluate(args.batch, args.token, weights, use_cache=not args.no_cache)
+        results = batch_evaluate(args.batch, args.token, weights, use_cache=not args.no_cache, offline=args.offline)
         output = json.dumps(
             [json.loads(render_json(r)) for r in results],
             ensure_ascii=False, indent=2
@@ -383,8 +385,13 @@ def main():
         except ValueError as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
-        adapter = create_adapter(args.url, args.token, gitlab_url=args.gitlab_url, use_cache=not args.no_cache)
-        result = evaluate_with_weights(owner, repo, args.url, args.token, weights, use_cache=not args.no_cache, adapter=adapter)
+        token = resolve_token(platform, args.token)
+        adapter = create_adapter(args.url, token, gitlab_url=args.gitlab_url, use_cache=not args.no_cache, offline=args.offline)
+        if args.verbose:
+            reset_api_stats()
+        result = evaluate_with_weights(owner, repo, args.url, token, weights, use_cache=not args.no_cache, offline=args.offline, adapter=adapter)
+        if args.verbose:
+            print_api_stats()
         output = render_json(result) if args.json else render_markdown(result)
     else:
         parser.print_help()

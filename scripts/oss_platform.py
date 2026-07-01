@@ -2,6 +2,7 @@
 """oss_platform.py: 平台抽象层，统一 GitHub 与 GitLab API 调用。支持 github.com、gitlab.com 及自建 GitLab 实例。"""
 
 import base64
+import os
 import json
 import re
 import socket
@@ -10,8 +11,11 @@ import urllib.error
 import urllib.request
 import urllib.parse
 from typing import Any
+from pathlib import Path
 
 from oss_cache import get as cache_get, set as cache_set
+
+API_STATS = {"requests": 0, "cache_hits": 0, "errors": 0}
 
 
 def parse_repo_url(url: str) -> tuple[str, str, str, str]:
@@ -28,23 +32,61 @@ def parse_repo_url(url: str) -> tuple[str, str, str, str]:
     raise ValueError(f"Invalid repository URL: {url}")
 
 
-def create_adapter(url: str, token: str | None = None, gitlab_url: str | None = None, use_cache: bool = True):
+def resolve_token(platform: str = "github", cli_token: str | None = None) -> str | None:
+    """Resolve API token from CLI arg, env var, or config file.
+    Priority: cli_token > GITHUB_TOKEN / GITLAB_TOKEN > ~/.oss-adapter/config.json
+    """
+    if cli_token:
+        return cli_token
+    env_key = "GITHUB_TOKEN" if platform == "github" else "GITLAB_TOKEN"
+    env_token = os.environ.get(env_key)
+    if env_token:
+        return env_token
+    config_path = Path.home() / ".oss-adapter" / "config.json"
+    if config_path.exists():
+        try:
+            with open(config_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            key = "github_token" if platform == "github" else "gitlab_token"
+            return cfg.get(key)
+        except (json.JSONDecodeError, OSError):
+            pass
+    return None
+
+
+def reset_api_stats() -> None:
+    API_STATS.update({"requests": 0, "cache_hits": 0, "errors": 0})
+
+
+def print_api_stats() -> None:
+    print(
+        f"[STATS] API requests={API_STATS['requests']}, cache_hits={API_STATS['cache_hits']}, errors={API_STATS['errors']}",
+        file=sys.stderr,
+    )
+
+
+def create_adapter(url: str, token: str | None = None, gitlab_url: str | None = None, use_cache: bool = True, offline: bool = False):
     """Factory: 根据 URL 创建对应 adapter。"""
     platform, host, owner, repo = parse_repo_url(url)
     if platform == "github":
-        return GitHubAdapter(owner, repo, token, use_cache=use_cache)
+        adapter = GitHubAdapter(owner, repo, token, use_cache=use_cache, offline=offline)
+        adapter.offline = offline
+        return adapter
     base = gitlab_url or f"https://{host}"
-    return GitLabAdapter(owner, repo, token, base_url=base, use_cache=use_cache)
+    adapter = GitLabAdapter(owner, repo, token, base_url=base, use_cache=use_cache, offline=offline)
+    adapter.offline = offline
+    return adapter
 
 
 class PlatformAdapter:
     """平台适配器基类。"""
 
-    def __init__(self, owner: str, repo: str, token: str | None = None, use_cache: bool = True):
+    def __init__(self, owner: str, repo: str, token: str | None = None, use_cache: bool = True, offline: bool = False):
         self.owner = owner
         self.repo = repo
         self.token = token
         self.use_cache = use_cache
+        self.offline = offline
 
     def fetch_repo_info(self) -> dict | None:
         raise NotImplementedError
@@ -85,6 +127,9 @@ class PlatformAdapter:
 
 
 class GitHubAdapter(PlatformAdapter):
+    def __init__(self, owner: str, repo: str, token: str | None = None, use_cache: bool = True, offline: bool = False):
+        super().__init__(owner, repo, token, use_cache, offline)
+
     def _api_get(self, path: str, timeout: int = 15) -> Any | None:
         headers = {"Accept": "application/vnd.github.v3+json", "User-Agent": "oss-eval/2.0"}
         if self.token:
@@ -92,7 +137,13 @@ class GitHubAdapter(PlatformAdapter):
         if self.use_cache:
             cached = cache_get(path)
             if cached is not None:
+                API_STATS["cache_hits"] += 1
                 return cached
+        if self.offline:
+            API_STATS["errors"] += 1
+            print(f"[OFFLINE] Cache miss for {path[:80]}", file=sys.stderr)
+            return None
+        API_STATS["requests"] += 1
         req = urllib.request.Request(f"https://api.github.com{path}", headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -174,8 +225,8 @@ class GitHubAdapter(PlatformAdapter):
 
 
 class GitLabAdapter(PlatformAdapter):
-    def __init__(self, owner: str, repo: str, token: str | None = None, base_url: str = "https://gitlab.com", use_cache: bool = True):
-        super().__init__(owner, repo, token, use_cache)
+    def __init__(self, owner: str, repo: str, token: str | None = None, base_url: str = "https://gitlab.com", use_cache: bool = True, offline: bool = False):
+        super().__init__(owner, repo, token, use_cache, offline)
         self.base_url = base_url.rstrip("/")
         self.project_id = urllib.parse.quote(f"{owner}/{repo}", safe="")
 
@@ -191,7 +242,13 @@ class GitLabAdapter(PlatformAdapter):
         if self.use_cache:
             cached = cache_get(cache_key)
             if cached is not None:
+                API_STATS["cache_hits"] += 1
                 return cached
+        if self.offline:
+            API_STATS["errors"] += 1
+            print(f"[OFFLINE] Cache miss for {cache_key[:80]}", file=sys.stderr)
+            return None
+        API_STATS["requests"] += 1
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:

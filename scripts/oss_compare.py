@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any
 
 # Reuse oss_eval v2 scoring logic
-from oss_platform import parse_repo_url, create_adapter
+from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
 from oss_eval import (
     EvalResult, ScoreDimension, github_api, parse_github_url,
     render_json, calc_grade, days_since,
@@ -45,10 +45,10 @@ class ComparisonResult:
     recommendations: list[dict[str, Any]]
 
 
-def evaluate_repo(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True, adapter=None) -> EvalResult:
+def evaluate_repo(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True, offline: bool = False, adapter=None) -> EvalResult:
     """Full evaluation (simplified inline to avoid circular import issues with oss_score)."""
     from oss_score import evaluate_with_weights, DEFAULT_WEIGHTS
-    return evaluate_with_weights(owner, repo, url, token, DEFAULT_WEIGHTS, use_cache=use_cache, adapter=adapter)
+    return evaluate_with_weights(owner, repo, url, token, DEFAULT_WEIGHTS, use_cache=use_cache, offline=offline, adapter=adapter)
 
 
 def rank_results(results: list[EvalResult]) -> list[EvalResult]:
@@ -243,6 +243,7 @@ def main():
     parser.add_argument("--recommend", action="store_true", help="Include recommendation analysis")
     parser.add_argument("--top", type=int, default=3, help="Number of top recommendations")
     parser.add_argument("--verbose", action="store_true", help="Include detailed per-repo breakdown")
+    parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only")
     parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from GitHub API")
     args = parser.parse_args()
 
@@ -263,12 +264,16 @@ def main():
 
     # Evaluate all
     results = []
+    if args.verbose:
+        reset_api_stats()
+
     for url in urls:
         try:
             platform, host, owner, repo = parse_repo_url(url)
             print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
-            adapter = create_adapter(url, args.token, use_cache=not args.no_cache)
-            result = evaluate_repo(owner, repo, url, args.token, use_cache=not args.no_cache, adapter=adapter)
+            token = resolve_token(platform, args.token)
+            adapter = create_adapter(url, token, use_cache=not args.no_cache, offline=args.offline)
+            result = evaluate_repo(owner, repo, url, token, use_cache=not args.no_cache, offline=args.offline, adapter=adapter)
             results.append(result)
             time.sleep(0.5)
         except Exception as e:
@@ -284,6 +289,9 @@ def main():
         recs = generate_recommendations(results, top_n=args.top)
 
     comp = ComparisonResult(results=results, weights=weights, recommendations=recs)
+
+    if args.verbose:
+        print_api_stats()
 
     output = render_comparison_json(comp) if args.json else render_comparison_markdown(comp, verbose=args.verbose)
     print(output)

@@ -18,6 +18,14 @@ from typing import Any
 
 CACHE_DIR = Path.home() / ".cache" / "oss-eval"
 DEFAULT_TTL_SECONDS = 24 * 3600  # 24h
+DEFAULT_TTL_REPO_INFO = 7 * 24 * 3600   # 7 days
+DEFAULT_TTL_RELEASE = 7 * 24 * 3600     # 7 days
+DEFAULT_TTL_SECURITY = 1 * 24 * 3600      # 1 day
+DEFAULT_TTL_README = 30 * 24 * 3600       # 30 days
+DEFAULT_TTL_REPO_INFO = 7 * 24 * 3600   # 7 days
+DEFAULT_TTL_RELEASE = 7 * 24 * 3600     # 7 days
+DEFAULT_TTL_SECURITY = 1 * 24 * 3600      # 1 day
+DEFAULT_TTL_README = 30 * 24 * 3600       # 30 days
 
 
 def _cache_path(key: str) -> Path:
@@ -132,4 +140,32 @@ def enforce_size_limit(max_bytes: int = 100 * 1024 * 1024) -> int:
         except OSError:
             pass
     return removed
+
+
+def get_offline(key: str) -> Any | None:
+    """Read cached data without expiry check (offline mode)."""
+    path = _cache_path(key)
+    if not path.exists():
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            entry = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return None
+    print(f"[CACHE] Offline hit: {key[:80]}...", file=sys.stderr)
+    return entry.get("data")
+
+
+def get_offline(key: str) -> Any | None:
+    """Read cached data without expiry check (offline mode)."""
+    path = _cache_path(key)
+    if not path.exists():
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            entry = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return None
+    print(f"[CACHE] Offline hit: {key[:80]}...", file=sys.stderr)
+    return entry.get("data")
 

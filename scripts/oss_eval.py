@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from oss_cache import get as cache_get, set as cache_set
-from oss_platform import parse_repo_url, create_adapter
+from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
 
 
 def parse_github_url(url: str) -> tuple[str, str]:
@@ -375,10 +375,10 @@ def score_risk(
 
 # ── Main evaluation ──────────────────────────────────────────────────────────
 
-def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True, adapter=None) -> EvalResult:
+def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True, offline: bool = False, adapter=None) -> EvalResult:
     result = EvalResult(owner=owner, repo=repo, url=url)
     if adapter is None:
-        adapter = create_adapter(url, token, use_cache=use_cache)
+        adapter = create_adapter(url, token, use_cache=use_cache, offline=offline)
 
     info = adapter.fetch_repo_info()
     if info is None:
@@ -671,6 +671,8 @@ def main():
     parser.add_argument("--token", help="Personal access token for API rate limits")
     parser.add_argument("--json", action="store_true", help="Output JSON instead of Markdown")
     parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from API")
+    parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only, no network requests")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed progress and API stats")
     parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
     parser.add_argument("--clear-cache", action="store_true", help="Clear local cache and exit")
     args = parser.parse_args()
@@ -687,19 +689,26 @@ def main():
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    adapter = create_adapter(args.url, args.token, gitlab_url=args.gitlab_url, use_cache=not args.no_cache)
+    token = resolve_token(platform, args.token)
+    adapter = create_adapter(args.url, token, gitlab_url=args.gitlab_url, use_cache=not args.no_cache, offline=args.offline)
+
+    if args.verbose:
+        reset_api_stats()
 
     print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
     start = time.time()
 
     try:
-        result = evaluate(owner, repo, args.url, args.token, use_cache=not args.no_cache, adapter=adapter)
+        result = evaluate(owner, repo, args.url, token, use_cache=not args.no_cache, offline=args.offline, adapter=adapter)
     except RuntimeError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
     elapsed = time.time() - start
     print(f"Done in {elapsed:.1f}s", file=sys.stderr)
+
+    if args.verbose:
+        print_api_stats()
 
     output = render_json(result) if args.json else render_markdown(result)
     print(output)

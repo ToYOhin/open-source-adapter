@@ -498,7 +498,8 @@ def main():
 
     if args.command == "github":
         owner, repo = args.repo.split("/")
-        print_github_security_report(owner, repo, args.token)
+        token = resolve_token("github", args.token)
+        print_github_security_report(owner, repo, token)
     elif args.command == "pypi":
         vulns = query_osv_single(args.package, "PyPI", args.version)
         print_cve_report(vulns, args.package, "PyPI")

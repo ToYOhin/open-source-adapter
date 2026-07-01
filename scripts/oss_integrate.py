@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """
 oss_integrate.py: 自动生成开源库适配层模板。
 
