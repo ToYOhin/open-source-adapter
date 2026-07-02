@@ -399,3 +399,8 @@ def main():
         print(f"\nSaved to: {args.output}", file=sys.stderr)
     from oss_common import write_output
     write_output(output, args.output)
+
+if __name__ == '__main__':
+    import oss_cli
+    sys.argv.insert(1, 'score')
+    oss_cli.main()

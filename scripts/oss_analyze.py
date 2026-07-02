@@ -415,5 +415,7 @@ def main():
     print(output)
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    import oss_cli
+    sys.argv.insert(1, 'analyze')
+    oss_cli.main()

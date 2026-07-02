@@ -1,6 +1,6 @@
 # open-source-adapter 推进路线（Roadmap）
 
-> 当前 commit e7aaead，153 测试全部通过。
+> 当前 commit 待更新，166 测试全部通过。
 
 ---
 
@@ -11,6 +11,7 @@
 | Stage 6 | 核心脚本 + 缓存 + 五维评分 | ba28658 |
 | Stage 7 | GitLab 适配器、缓存增强、评分预设、公共 CLI 提取 | e544fba |
 | Stage 8 | 补测试缺口（test_oss_compare.py） | e7aaead |
+| Stage 11 | 统一 CLI 入口（oss_cli.py + thin wrapper 兼容） | 待更新 |
 
 ---
 
@@ -49,24 +50,6 @@
 
     python -m pytest tests/ -v
     # 所有评分相关测试保持通过
-
----
-
-### Stage 11：统一 CLI 入口（架构优化）
-
-- [ ] 创建 scripts/oss_cli.py，子命令：eval、score、compare、analyze、security、integrate
-- [ ] 现有入口文件保留为向后兼容的 thin wrapper（直接 import + main()）
-- [ ] 新增子命令时只需在 oss_cli.py 注册，无需复制 argparse 样板
-
-**交付物**：
-- scripts/oss_cli.py（~150 行）
-- 旧入口点行为 100% 不变
-
-**验证**：
-
-    python scripts/oss_eval.py https://github.com/axios/axios --json
-    python scripts/oss_cli.py eval https://github.com/axios/axios --json
-    # 二者输出一致
 
 ---
 

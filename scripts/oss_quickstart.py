@@ -171,5 +171,7 @@ def main():
         raise
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    import oss_cli
+    sys.argv.insert(1, 'quickstart')
+    oss_cli.main()

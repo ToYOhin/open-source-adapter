@@ -298,5 +298,7 @@ def main():
     output = render_comparison_json(comp) if args.json else render_comparison_markdown(comp, verbose=args.verbose)
     write_output(output, args.output)
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    import oss_cli
+    sys.argv.insert(1, 'compare')
+    oss_cli.main()

@@ -523,5 +523,7 @@ def main():
         print_batch_osv_report(results, args.ecosystem)
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    import oss_cli
+    sys.argv.insert(1, 'security')
+    oss_cli.main()

@@ -702,5 +702,7 @@ def main():
     write_output(output, args.output)
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    import oss_cli
+    sys.argv.insert(1, 'eval')
+    oss_cli.main()

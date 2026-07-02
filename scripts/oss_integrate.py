@@ -554,7 +554,9 @@ def main():
     print(f"  4. Import the adapter in your business code, not the raw {args.package} package")
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    import oss_cli
+    sys.argv.insert(1, 'integrate')
+    oss_cli.main()
 
 
