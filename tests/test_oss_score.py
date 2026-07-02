@@ -8,11 +8,12 @@ Covers:
 """
 
 import json
+import sys
 import tempfile
 from pathlib import Path
 
 import pytest
-from oss_score import parse_weights, DEFAULT_WEIGHTS, reweight_from_eval
+from oss_score import parse_weights, DEFAULT_WEIGHTS, reweight_from_eval, main
 
 
 class TestParseWeights:
@@ -135,3 +136,42 @@ class TestReweightFromEval:
         assert result.total_score == 15.0  # License weighted only
         assert result.grade == "F"
         Path(path).unlink()
+
+
+class TestScoreCli:
+    """CLI regression tests for preset parsing."""
+
+    def test_main_accepts_preset_with_from_eval(self, monkeypatch, capsys, tmp_path):
+        eval_data = {
+            "owner": "test", "repo": "repo", "url": "https://github.com/test/repo",
+            "total_score": 0, "grade": "F",
+            "dimensions": [
+                {"name": "License", "raw_score": 100, "details": []},
+                {"name": "Activity", "raw_score": 0, "details": []},
+                {"name": "Community", "raw_score": 0, "details": []},
+                {"name": "Governance", "raw_score": 100, "details": []},
+                {"name": "Risk", "raw_score": 100, "details": []},
+            ],
+            "raw_data": {}, "concerns": [], "recommendations": [],
+        }
+        eval_path = tmp_path / "eval.json"
+        eval_path.write_text(json.dumps(eval_data), encoding="utf-8")
+
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["oss_score.py", "--from-eval", str(eval_path), "--preset", "enterprise", "--json"],
+        )
+
+        main()
+
+        output = json.loads(capsys.readouterr().out)
+        weights = {item["name"]: item["weight"] for item in output["dimensions"]}
+        assert weights == {
+            "License": 20,
+            "Activity": 15,
+            "Community": 15,
+            "Governance": 30,
+            "Risk": 20,
+        }
+        assert output["total_score"] == 70.0

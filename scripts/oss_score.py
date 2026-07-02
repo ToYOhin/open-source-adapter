@@ -344,6 +344,8 @@ def main():
     parser.add_argument("url", nargs="?", help="Repository URL (GitHub or GitLab)")
     parser.add_argument("--from-eval", help="Path to oss_eval.py v2 JSON output to reweight")
     parser.add_argument("--weights", help="Custom weights, e.g. 'Activity:30,Community:15'")
+    parser.add_argument("--preset", choices=sorted(PRESETS), default="default",
+                        help="Preset weights: default, enterprise, or startup")
     parser.add_argument("--batch", help="File with one URL per line (GitHub or GitLab)")
     from oss_common import add_common_args
     add_common_args(parser)
@@ -391,12 +393,6 @@ def main():
         parser.print_help()
         sys.exit(1)
 
-    print(output)
-
-    if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            f.write(output)
-        print(f"\nSaved to: {args.output}", file=sys.stderr)
     from oss_common import write_output
     write_output(output, args.output)
 

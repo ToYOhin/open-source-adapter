@@ -244,7 +244,13 @@ def determine_maintenance_status(
 
 
 def analyze(
-    owner: str, repo: str, url: str, token: str | None = None, use_cache: bool = True, adapter=None
+    owner: str,
+    repo: str,
+    url: str,
+    token: str | None = None,
+    use_cache: bool = True,
+    offline: bool = False,
+    adapter=None,
 ) -> AnalysisResult:
     """Main analysis entrypoint."""
     result = AnalysisResult(owner=owner, repo=repo, url=url)

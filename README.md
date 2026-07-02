@@ -18,7 +18,7 @@ This skill guides Codex through a structured workflow when you want to use any t
 | Script | Purpose |
 |---|---|
 | `scripts/oss_eval.py` | Evaluate a GitHub repo (stars, activity, license, security governance) |
-| `scripts/oss_score.py` | Custom-weight scoring, batch eval, re-score from JSON |
+| `scripts/oss_score.py` | Custom-weight scoring, preset scoring, batch eval, re-score from JSON |
 | `scripts/oss_compare.py` | Multi-project comparison, ranking, auto-recommendation |
 | `scripts/oss_analyze.py` | Auto-extract README/CHANGELOG, assess maintenance status |
 | `scripts/oss_security.py` | CVE scanning (OSV), GitHub security audit, SBOM generation |
@@ -32,16 +32,19 @@ This skill guides Codex through a structured workflow when you want to use any t
 # 1. Evaluate a GitHub project
 python scripts/oss_eval.py https://github.com/axios/axios --output eval.md
 
-# 2. Check for CVEs
+# 2. Score with an adoption preset
+python scripts/oss_cli.py score https://github.com/axios/axios --preset enterprise --json
+
+# 3. Check for CVEs
 python scripts/oss_security.py npm lodash
 
-# 3. Analyze README and maintenance status
+# 4. Analyze README and maintenance status
 python scripts/oss_analyze.py https://github.com/axios/axios --json
 
-# 4. Smoke-test in temp directory
+# 5. Smoke-test in temp directory
 python scripts/oss_quickstart.py npm axios --import-test "const axios = require('axios'); console.log(axios.VERSION)"
 
-# 5. Generate adapter layer
+# 6. Generate adapter layer
 python scripts/oss_integrate.py --project . --language ts --package axios --adapter-name http-client
 ```
 
@@ -60,7 +63,7 @@ python scripts/oss_integrate.py --project . --language ts --package axios --adap
 ## CI/CD
 
 `.github/workflows/oss-audit.yml` runs on every PR:
-- pytest (96 tests across Python 3.11/3.12/3.14)
+- pytest (170 tests across Python 3.11/3.12/3.14)
 - smoke tests for `oss_eval`, `oss_analyze`, `oss_security`
 
 ## Tests
@@ -69,7 +72,7 @@ python scripts/oss_integrate.py --project . --language ts --package axios --adap
 python -m pytest tests/ -v
 ```
 
-Coverage: grade boundaries, governance edge cases, weight normalization, cache TTL, README/CHANGELOG extraction.
+Coverage: grade boundaries, governance edge cases, weight normalization and presets, cache TTL, README/CHANGELOG extraction, unified CLI dispatch, and security report regressions.
 
 ## Installation
 

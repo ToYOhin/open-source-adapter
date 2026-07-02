@@ -32,6 +32,20 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from typing import Any
+
+from oss_platform import resolve_token
+
+
+def safe_print(*args, sep: str = " ", end: str = "\n", file=None) -> None:
+    """Print report text without crashing on non-UTF Windows consoles."""
+    stream = file or sys.stdout
+    text = sep.join(str(arg) for arg in args) + end
+    try:
+        stream.write(text)
+    except UnicodeEncodeError:
+        encoding = getattr(stream, "encoding", None) or "utf-8"
+        stream.write(text.encode(encoding, errors="replace").decode(encoding))
 
 
 # ── Retry logic ──────────────────────────────────────────────────────────────
@@ -377,26 +391,26 @@ def generate_sbom_cargo(project_path: str) -> dict[str, Any]:
 
 def print_cve_report(vulns: list[dict], package: str, ecosystem: str):
     summary = summarize_vulns(vulns)
-    print(f"\n## CVE Report: {package} ({ecosystem})")
-    print(f"Total vulnerabilities: {summary['total']}")
+    safe_print(f"\n## CVE Report: {package} ({ecosystem})")
+    safe_print(f"Total vulnerabilities: {summary['total']}")
     for sev, count in summary["counts"].items():
         if count > 0:
-            print(f"  {sev}: {count}")
+            safe_print(f"  {sev}: {count}")
 
     if not vulns:
-        print("No known vulnerabilities found in OSV database.")
+        safe_print("No known vulnerabilities found in OSV database.")
         return
 
-    print()
+    safe_print()
     for v in summary["cves"]:
         icon = {"CRITICAL": "🔴", "HIGH": "🟠", "MEDIUM": "🟡", "LOW": "🟢", "UNKNOWN": "⚪"}.get(v["severity"], "⚪")
-        print(f"{icon} **{v['id']}** | Severity: {v['severity']}")
-        print(f"   {v['summary']}")
-        print()
+        safe_print(f"{icon} **{v['id']}** | Severity: {v['severity']}")
+        safe_print(f"   {v['summary']}")
+        safe_print()
 
 
 def print_batch_osv_report(results: dict[str, list[dict]], ecosystem: str):
-    print(f"\n## Batch OSV Audit ({ecosystem})")
+    safe_print(f"\n## Batch OSV Audit ({ecosystem})")
     total_vulns = 0
     has_critical = False
 
@@ -406,15 +420,15 @@ def print_batch_osv_report(results: dict[str, list[dict]], ecosystem: str):
         if summary["has_critical"] or summary["has_high"]:
             has_critical = True
         status = "✅ Clean" if summary["total"] == 0 else f"⚠️ {summary['total']} vulns"
-        print(f"- {pkg}: {status}")
+        safe_print(f"- {pkg}: {status}")
 
-    print(f"\n**Summary**: {len(results)} packages scanned, {total_vulns} total vulnerabilities.")
+    safe_print(f"\n**Summary**: {len(results)} packages scanned, {total_vulns} total vulnerabilities.")
     if has_critical:
-        print("🚨 **CRITICAL/HIGH severity vulnerabilities detected. Review immediately.**")
+        safe_print("🚨 **CRITICAL/HIGH severity vulnerabilities detected. Review immediately.**")
 
 
 def print_github_security_report(owner: str, repo: str, token: str | None = None):
-    print(f"\n## GitHub Security Audit: {owner}/{repo}")
+    safe_print(f"\n## GitHub Security Audit: {owner}/{repo}")
     sec = check_github_security(owner, repo, token)
 
     checks = [
@@ -429,42 +443,42 @@ def print_github_security_report(owner: str, repo: str, token: str | None = None
 
     for label, val in checks:
         icon = "✅" if val else "❌"
-        print(f"{icon} {label}: {'Yes' if val else 'No'}")
+        safe_print(f"{icon} {label}: {'Yes' if val else 'No'}")
 
     ratio = sec.get("signed_commits_ratio", 0)
-    print(f"{'✅' if ratio >= 0.5 else '⚠️' if ratio > 0 else '❌'} Signed Commits (last 10): {ratio:.0%}")
+    safe_print(f"{'✅' if ratio >= 0.5 else '⚠️' if ratio > 0 else '❌'} Signed Commits (last 10): {ratio:.0%}")
 
-    print(f"\n- **Latest Release**: {sec.get('latest_release_tag', 'N/A')}")
+    safe_print(f"\n- **Latest Release**: {sec.get('latest_release_tag', 'N/A')}")
     if sec.get("latest_release_is_prerelease"):
-        print("  ⚠️ Latest release is a prerelease")
+        safe_print("  ⚠️ Latest release is a prerelease")
     if sec.get("binary_assets"):
-        print(f"  ⚠️ Binary assets: {', '.join(sec['binary_assets'])}")
+        safe_print(f"  ⚠️ Binary assets: {', '.join(sec['binary_assets'])}")
 
-    print(f"\n- **Release Signature**: {sec.get('release_signature_note', 'N/A')}")
+    safe_print(f"\n- **Release Signature**: {sec.get('release_signature_note', 'N/A')}")
 
     contrib = sec.get("contributor_count")
     if contrib is not None:
-        print(f"- **Contributors**: {contrib}")
+        safe_print(f"- **Contributors**: {contrib}")
         if contrib <= 1:
-            print("  ⚠️ Single contributor  -  bus factor risk")
+            safe_print("  ⚠️ Single contributor  -  bus factor risk")
 
 
 def print_sbom_report(sbom: dict[str, Any]):
-    print(f"\n## SBOM Report ({sbom['manager']})")
+    safe_print(f"\n## SBOM Report ({sbom['manager']})")
     if "error" in sbom:
-        print(f"Error: {sbom['error']}")
+        safe_print(f"Error: {sbom['error']}")
         return
-    print(f"- **Total Dependencies (approx)**: {sbom['transitive_count']}")
-    print(f"- **Top-Level Packages**: {len(sbom['packages'])}")
+    safe_print(f"- **Total Dependencies (approx)**: {sbom['transitive_count']}")
+    safe_print(f"- **Top-Level Packages**: {len(sbom['packages'])}")
     if sbom["packages"]:
         for pkg in sbom["packages"][:20]:
             ver = pkg.get("version", "")
-            print(f"  - {pkg['name']}{' @ ' + ver if ver else ''}")
+            safe_print(f"  - {pkg['name']}{' @ ' + ver if ver else ''}")
         if len(sbom["packages"]) > 20:
-            print(f"  ... and {len(sbom['packages']) - 20} more")
+            safe_print(f"  ... and {len(sbom['packages']) - 20} more")
 
     if sbom["transitive_count"] > 50:
-        print(f"\n⚠️ High transitive dependency count ({sbom['transitive_count']}). Evaluate supply-chain attack surface.")
+        safe_print(f"\n⚠️ High transitive dependency count ({sbom['transitive_count']}). Evaluate supply-chain attack surface.")
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────

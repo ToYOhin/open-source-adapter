@@ -10,8 +10,10 @@ Covers:
 
 import json
 import base64
+import sys
 
 import pytest
+import oss_analyze
 from oss_analyze import (
     extract_readme_info,
     extract_changelog_entries,
@@ -190,3 +192,42 @@ class TestDetermineMaintenanceStatus:
         status, action = determine_maintenance_status(None, "2024-06-01", False)
         assert status == "unknown"
         assert "Unable" in action
+
+
+class FakeAnalyzeAdapter:
+    def fetch_repo_info(self):
+        return {
+            "archived": False,
+            "pushed_at": "2026-07-01T00:00:00Z",
+        }
+
+    def fetch_releases(self, per_page=1):
+        return [
+            {
+                "tag_name": "v1.0.0",
+                "published_at": "2026-06-01T00:00:00Z",
+            }
+        ]
+
+    def fetch_readme(self):
+        return "# Demo\n\nA demo project.\n"
+
+    def fetch_changelog(self):
+        return "## 1.0.0 - 2026-06-01\n- Initial release\n"
+
+
+class TestAnalyzeCli:
+    def test_main_accepts_offline_arg(self, monkeypatch, capsys):
+        monkeypatch.setattr(oss_analyze, "create_adapter", lambda *args, **kwargs: FakeAnalyzeAdapter())
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["oss_analyze.py", "https://github.com/example/demo", "--offline", "--json"],
+        )
+
+        oss_analyze.main()
+
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["owner"] == "example"
+        assert payload["repo"] == "demo"
+        assert payload["latest_version"] == "v1.0.0"

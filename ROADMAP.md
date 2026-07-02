@@ -1,6 +1,6 @@
-# open-source-adapter 推进路线（Roadmap）
+﻿# open-source-adapter 推进路线（Roadmap）
 
-> 当前 commit 待更新，166 测试全部通过。
+> 当前本地状态：Stage 11.1/11.2 修复完成，170 测试全部通过；等待提交推送后确认 GitHub Actions。
 
 ---
 
@@ -11,11 +11,27 @@
 | Stage 6 | 核心脚本 + 缓存 + 五维评分 | ba28658 |
 | Stage 7 | GitLab 适配器、缓存增强、评分预设、公共 CLI 提取 | e544fba |
 | Stage 8 | 补测试缺口（test_oss_compare.py） | e7aaead |
-| Stage 11 | 统一 CLI 入口（oss_cli.py + thin wrapper 兼容） | 待更新 |
+| Stage 11 | 统一 CLI 入口（oss_cli.py + thin wrapper 兼容） | 298939b |
+| Stage 11.1 | 修复真实 CLI / Python 3.11-3.12 CI 崩溃 | 待提交 |
+| Stage 11.2 | 增加 score/analyze/security 回归测试 | 待提交 |
 
 ---
 
 ## 待完成（按优先级排序）
+
+### Stage 11.3：CI 绿灯确认 + Skill 镜像同步
+
+- [ ] 提交并推送 Stage 11.1/11.2
+- [ ] 用 `gh run list` / `gh run view` 确认 OSS Audit 在 3.11 / 3.12 / 3.14 全部通过
+- [ ] 同步仓库文件到 `C:\Users\HP\.codex\skills\open-source-adapter`
+- [ ] 确认 skill 镜像与仓库关键文件一致
+
+**验证**：
+
+    gh run list --repo ToYOhin/open-source-adapter --limit 3
+    python -m pytest tests/ -q
+
+---
 
 ### Stage 9：统一 API 层（技术债清理）
 
