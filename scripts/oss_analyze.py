@@ -26,7 +26,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from oss_eval import github_api
 from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
 
 
@@ -76,35 +75,15 @@ def decode_github_content(content_item: dict | None) -> str:
 
 
 def fetch_readme(owner: str, repo: str, token: str | None = None, use_cache: bool = True) -> str:
-    """Fetch README content via GitHub API."""
-    # Try the dedicated /readme endpoint first
-    readme_meta = github_api(f"/repos/{owner}/{repo}/readme", token, use_cache=use_cache)
-    if readme_meta and isinstance(readme_meta, dict):
-        content = decode_github_content(readme_meta)
-        if content:
-            return content
-    # Fallback: try common filenames
-    for name in ("README.md", "README.rst", "README", "readme.md"):
-        item = github_api(f"/repos/{owner}/{repo}/contents/{name}", token, use_cache=use_cache)
-        content = decode_github_content(item)
-        if content:
-            return content
-    return ""
+    """Fetch README content through the GitHub platform adapter."""
+    adapter = create_adapter(f"https://github.com/{owner}/{repo}", token, use_cache=use_cache)
+    return adapter.fetch_readme()
 
 
 def fetch_changelog(owner: str, repo: str, token: str | None = None, use_cache: bool = True) -> str:
-    """Fetch CHANGELOG content via GitHub API."""
-    candidates = (
-        "CHANGELOG.md", "CHANGES.md", "HISTORY.md", "NEWS.md",
-        "CHANGELOG.rst", "CHANGES.rst", "HISTORY.rst", "NEWS.rst",
-        "CHANGELOG", "CHANGES", "HISTORY", "NEWS",
-    )
-    for name in candidates:
-        item = github_api(f"/repos/{owner}/{repo}/contents/{name}", token, use_cache=use_cache)
-        content = decode_github_content(item)
-        if content:
-            return content
-    return ""
+    """Fetch CHANGELOG content through the GitHub platform adapter."""
+    adapter = create_adapter(f"https://github.com/{owner}/{repo}", token, use_cache=use_cache)
+    return adapter.fetch_changelog()
 
 
 def extract_readme_info(text: str) -> ReadmeInfo:

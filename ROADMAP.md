@@ -1,111 +1,104 @@
-﻿# open-source-adapter 推进路线（Roadmap）
+# open-source-adapter Roadmap
 
-> 当前本地状态：Stage 11.1/11.2 修复完成，170 测试全部通过；等待提交推送后确认 GitHub Actions。
-
----
-
-## 已完成
-
-| Stage | 内容 | Commit |
-|-------|------|--------|
-| Stage 6 | 核心脚本 + 缓存 + 五维评分 | ba28658 |
-| Stage 7 | GitLab 适配器、缓存增强、评分预设、公共 CLI 提取 | e544fba |
-| Stage 8 | 补测试缺口（test_oss_compare.py） | e7aaead |
-| Stage 11 | 统一 CLI 入口（oss_cli.py + thin wrapper 兼容） | 298939b |
-| Stage 11.1 | 修复真实 CLI / Python 3.11-3.12 CI 崩溃 | 待提交 |
-| Stage 11.2 | 增加 score/analyze/security 回归测试 | 待提交 |
+> Current repo state: Stage 9 is implemented and locally verified with `python -m pytest tests/ -q` -> `176 passed`.
+> GitHub Actions status should be checked against the latest `master` run after each push.
 
 ---
 
-## 待完成（按优先级排序）
+## Completed
 
-### Stage 11.3：CI 绿灯确认 + Skill 镜像同步
-
-- [ ] 提交并推送 Stage 11.1/11.2
-- [ ] 用 `gh run list` / `gh run view` 确认 OSS Audit 在 3.11 / 3.12 / 3.14 全部通过
-- [ ] 同步仓库文件到 `C:\Users\HP\.codex\skills\open-source-adapter`
-- [ ] 确认 skill 镜像与仓库关键文件一致
-
-**验证**：
-
-    gh run list --repo ToYOhin/open-source-adapter --limit 3
-    python -m pytest tests/ -q
+| Stage | Scope | Commit |
+|-------|-------|--------|
+| Stage 6 | Core scripts, cache, five-dimension scoring | `ba28658` |
+| Stage 7 | GitLab adapter, cache hardening, scoring presets, shared CLI helpers | `e544fba` |
+| Stage 8 | Added compare test coverage | `e7aaead` |
+| Stage 11 | Unified CLI entrypoint with compatible thin wrappers | `298939b` |
+| Stage 11.1 | Fixed real CLI and Python 3.11/3.12 CI crashes | `daaeac1` |
+| Stage 11.2 | Added score/analyze/security regression coverage | `daaeac1` |
+| Stage 9 | Unified the evaluation API layer and removed the old `oss_eval.py` `github_api()` path | latest `master` |
 
 ---
 
-### Stage 9：统一 API 层（技术债清理）
+## Next Stages
 
-- [ ] 让 oss_eval.py 的评分逻辑完全通过 adapter 获取数据
-- [ ] 移除 oss_eval.py 内部的 github_api() 函数
-- [ ] 确保 GitHubAdapter 提供 fetch_repo_info、fetch_commits、fetch_releases、fetch_file 等方法
-- [ ] 更新 oss_analyze.py 同样走 adapter
+### Stage 10: Split Scoring Module
 
-**交付物**：
-- oss_eval.py 行数降至 600 以下
-- 删除 github_api() 函数
+Goal: reduce `oss_eval.py` complexity without changing public behavior.
 
-**验证**：
+Scope:
+- Create `scripts/oss_scoring.py`.
+- Move pure scoring constants/functions:
+  - `GRADE_THRESHOLDS`
+  - `calc_grade`
+  - `score_license`
+  - `score_activity`
+  - `score_community`
+  - `score_governance`
+  - `score_risk`
+- Keep compatibility for imports that currently come from `oss_eval.py`.
+- Update `oss_score.py` imports where appropriate.
+- Keep the Stage 9 adapter-only tests green.
 
-    python -m pytest tests/ -v
-    python scripts/oss_eval.py https://github.com/axios/axios --json
-    python scripts/oss_eval.py https://gitlab.com/gitlab-org/gitlab-runner --json
+Expected artifacts:
+- `scripts/oss_scoring.py`
+- `oss_eval.py` below 500 lines if practical
 
----
+Verification:
 
-### Stage 10：拆分评分模块（降低单文件复杂度）
-
-- [ ] 将 score_license、score_activity、score_community、score_governance、score_risk 从 oss_eval.py 拆到 oss_scoring.py
-- [ ] oss_eval.py 只保留编排逻辑（evaluate + main）
-- [ ] oss_score.py 导入来源改为 oss_scoring.py
-
-**交付物**：
-- scripts/oss_scoring.py（~200 行）
-- oss_eval.py 降至 500 行以内
-
-**验证**：
-
-    python -m pytest tests/ -v
-    # 所有评分相关测试保持通过
+```powershell
+python -m pytest tests/ -q
+python scripts\oss_eval.py https://github.com/axios/axios --json
+python scripts\oss_cli.py score https://github.com/axios/axios --preset enterprise --json
+```
 
 ---
 
-### Stage 12：Prompt JSON 集成 + 报告导出（功能扩展）
+### Stage 12: Prompt JSON Integration and Report Export
 
-- [ ] 更新 prompts/01-evaluate.md，说明如何消费 oss_eval.py --json 输出
-- [ ] 为 oss_compare.py 添加 --format html|csv|sarif
-- [ ] 纯标准库实现 HTML/CSV 生成（不含第三方依赖）
+Scope:
+- Update `prompts/01-evaluate.md` to explain how to consume `oss_eval.py --json` and `oss_compare.py --json`.
+- Add `--format html|csv|sarif` to `oss_compare.py`.
+- Keep implementation standard-library only.
 
-**交付物**：
-- 更新的 prompts/01-evaluate.md
-- oss_compare.py 新增 --format 参数
+Verification:
 
-**验证**：
-
-    python scripts/oss_compare.py --from-file urls.txt --format csv --output compare.csv
-    # 文件存在且格式正确
+```powershell
+python scripts\oss_compare.py --from-file urls.txt --format csv --output compare.csv
+```
 
 ---
 
-## 通用约束（所有 Stage）
+## Constraints
 
-- 纯标准库 + urllib.request，不引入第三方依赖
-- GitHub 行为 100% 向后兼容
-- 所有现有测试必须保持通过
-- 用 Python 写含中文文件，不用 PowerShell Set-Content
+- Keep the project standard-library only.
+- Preserve GitHub behavior and CLI compatibility.
+- Keep all existing tests passing.
+- Prefer small, verified changes over broad rewrites.
+- Do not overwrite unrelated user changes.
 
-## 提交模板
+## Release Checklist
 
-    cd H:\codex-output\open-source-adapter-tmp
-    git add -A
-    git commit -m MSG_PLACEHOLDER
-    git push origin master
+```powershell
+cd H:\codex-output\open-source-adapter-tmp
+python -m pytest tests/ -q
+git status --short
+git add -A
+git commit -m "MSG_PLACEHOLDER"
+git push origin master
+gh run list --repo ToYOhin/open-source-adapter --limit 3
+```
 
-    Copy-Item -Recurse -Force scripts\* C:\Users\HP\.codex\skills\open-source-adapter\scripts\
-    Copy-Item -Recurse -Force tests\*     C:\Users\HP\.codex\skills\open-source-adapter\tests\
-    Copy-Item -Recurse -Force prompts\*   C:\Users\HP\.codex\skills\open-source-adapter\prompts\
-    Copy-Item -Force SKILL.md             C:\Users\HP\.codex\skills\open-source-adapter\SKILL.md
-    Copy-Item -Force PROJECT_REVIEW.md    C:\Users\HP\.codex\skills\open-source-adapter\PROJECT_REVIEW.md
-    Copy-Item -Force NEXT_STAGE_PROMPT.md  C:\Users\HP\.codex\skills\open-source-adapter\NEXT_STAGE_PROMPT.md
-    Copy-Item -Force PROJECT_STRUCTURE.md  C:\Users\HP\.codex\skills\open-source-adapter\PROJECT_STRUCTURE.md
-    Copy-Item -Force ROADMAP.md           C:\Users\HP\.codex\skills\open-source-adapter\ROADMAP.md
-    Copy-Item -Force NEXT_CONVERSATION_PROMPT.md C:\Users\HP\.codex\skills\open-source-adapter\NEXT_CONVERSATION_PROMPT.md
+Sync to the local Codex skill mirror after the pushed Actions run is green:
+
+```powershell
+Copy-Item -Recurse -Force scripts\* C:\Users\HP\.codex\skills\open-source-adapter\scripts\
+Copy-Item -Recurse -Force tests\* C:\Users\HP\.codex\skills\open-source-adapter\tests\
+Copy-Item -Recurse -Force prompts\* C:\Users\HP\.codex\skills\open-source-adapter\prompts\
+Copy-Item -Force SKILL.md C:\Users\HP\.codex\skills\open-source-adapter\SKILL.md
+Copy-Item -Force README.md C:\Users\HP\.codex\skills\open-source-adapter\README.md
+Copy-Item -Force PROJECT_REVIEW.md C:\Users\HP\.codex\skills\open-source-adapter\PROJECT_REVIEW.md
+Copy-Item -Force NEXT_STAGE_PROMPT.md C:\Users\HP\.codex\skills\open-source-adapter\NEXT_STAGE_PROMPT.md
+Copy-Item -Force PROJECT_STRUCTURE.md C:\Users\HP\.codex\skills\open-source-adapter\PROJECT_STRUCTURE.md
+Copy-Item -Force ROADMAP.md C:\Users\HP\.codex\skills\open-source-adapter\ROADMAP.md
+Copy-Item -Force NEXT_CONVERSATION_PROMPT.md C:\Users\HP\.codex\skills\open-source-adapter\NEXT_CONVERSATION_PROMPT.md
+```

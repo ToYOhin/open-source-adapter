@@ -21,15 +21,8 @@ oss_score.py: 可定制权重的开源项目评分引擎。
 
 import argparse
 import json
-import math
-import re
 import sys
-import urllib.error
-import urllib.request
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any
 
 # Import scoring logic from oss_eval v2
 from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
@@ -37,7 +30,7 @@ from oss_eval import (
     ScoreDimension, EvalResult, calc_grade,
     score_license, score_activity, score_community,
     score_governance, score_risk,
-    github_api, days_since,
+    days_since,
     render_markdown, render_json,
 )
 

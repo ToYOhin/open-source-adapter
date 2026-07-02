@@ -10,6 +10,8 @@ Covers:
 - score_risk deductions
 """
 
+from pathlib import Path
+
 import pytest
 from oss_eval import (
     ScoreDimension,
@@ -21,6 +23,10 @@ from oss_eval import (
     score_risk,
     GRADE_THRESHOLDS,
 )
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+OSS_EVAL_SOURCE = REPO_ROOT / "scripts" / "oss_eval.py"
 
 
 class TestCalcGrade:
@@ -37,6 +43,25 @@ class TestCalcGrade:
 
     def test_negative_score_returns_f(self):
         assert calc_grade(-5) == "F"
+
+
+class TestAdapterOnlyEval:
+    """oss_eval should delegate network access to oss_platform adapters."""
+
+    def test_no_legacy_github_api_helper(self):
+        source = OSS_EVAL_SOURCE.read_text(encoding="utf-8")
+        assert "def github_api(" not in source
+
+    @pytest.mark.parametrize("forbidden", [
+        "import socket",
+        "import urllib.error",
+        "import urllib.request",
+        "cache_get",
+        "cache_set",
+    ])
+    def test_no_direct_network_or_cache_imports(self, forbidden):
+        source = OSS_EVAL_SOURCE.read_text(encoding="utf-8")
+        assert forbidden not in source
 
 
 class TestScoreGovernance:

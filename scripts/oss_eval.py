@@ -13,50 +13,13 @@ oss_eval.py v2: 开源项目综合评估工具（五维评分 + A-F 等级）
 
 import argparse
 import json
-import math
-import re
-import socket
 import sys
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from oss_cache import get as cache_get, set as cache_set
 from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
-
-
-def github_api(path: str, token: str | None = None, timeout: int = 15, use_cache: bool = True) -> dict | list | None:
-    headers = {"Accept": "application/vnd.github.v3+json", "User-Agent": "oss-eval/2.0"}
-    if token:
-        headers["Authorization"] = f"token {token}"
-    if use_cache:
-        cached = cache_get(path)
-        if cached is not None:
-            return cached
-    req = urllib.request.Request(f"https://api.github.com{path}", headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.load(resp)
-            if use_cache:
-                cache_set(path, data)
-            return data
-    except (socket.timeout, TimeoutError):
-        print(f"[WARN] Timeout fetching {path}", file=sys.stderr)
-        return None
-    except urllib.error.HTTPError as e:
-        if e.code in (404, 401):
-            return None
-        if e.code in (403, 429):
-            retry_after = e.headers.get("Retry-After")
-            if retry_after:
-                print(f"[WARN] Rate limited ({e.code}), retry after {retry_after}s", file=sys.stderr)
-            else:
-                print(f"[WARN] GitHub API rate limited ({e.code}). Use --token for higher limits.", file=sys.stderr)
-            return None
-        raise
 
 
 def fmt_date(iso: str | None) -> str:
