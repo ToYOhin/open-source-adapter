@@ -1,6 +1,6 @@
 # open-source-adapter 推进路线（Roadmap）
 
-> 基于 commit e544fba，126 测试全部通过。
+> 当前 commit e7aaead，153 测试全部通过。
 
 ---
 
@@ -10,28 +10,11 @@
 |-------|------|--------|
 | Stage 6 | 核心脚本 + 缓存 + 五维评分 | ba28658 |
 | Stage 7 | GitLab 适配器、缓存增强、评分预设、公共 CLI 提取 | e544fba |
+| Stage 8 | 补测试缺口（test_oss_compare.py） | e7aaead |
 
 ---
 
 ## 待完成（按优先级排序）
-
-### Stage 8：补测试缺口（风险最低，防回归）
-
-- [ ] 创建 tests/test_oss_compare.py
-- [ ] 覆盖 evaluate_repo mock 调用、URL 解析、权重传入、render 输出
-- [ ] 覆盖 generate_recommendations 边界条件
-
-**交付物**：
-- tests/test_oss_compare.py（~120 行）
-- 测试数从 126 提升到 140+
-
-**验证**：
-
-    cd H:\\codex-output\\open-source-adapter-tmp
-    python -m pytest tests/ -v
-    # Expected: 140+ passed
-
----
 
 ### Stage 9：统一 API 层（技术债清理）
 
@@ -60,7 +43,7 @@
 
 **交付物**：
 - scripts/oss_scoring.py（~200 行）
-- oss_eval.py 降至 500 行以下
+- oss_eval.py 降至 500 行以内
 
 **验证**：
 
@@ -83,7 +66,7 @@
 
     python scripts/oss_eval.py https://github.com/axios/axios --json
     python scripts/oss_cli.py eval https://github.com/axios/axios --json
-    # 两者输出一致
+    # 二者输出一致
 
 ---
 
@@ -113,16 +96,17 @@
 
 ## 提交模板
 
-    cd H:\\codex-output\\open-source-adapter-tmp
+    cd H:\codex-output\open-source-adapter-tmp
     git add -A
     git commit -m MSG_PLACEHOLDER
     git push origin master
 
-    Copy-Item -Recurse -Force scripts\\* C:\\Users\\HP\\.codex\\skills\\open-source-adapter\\scripts\\
-    Copy-Item -Recurse -Force tests\\*     C:\\Users\\HP\\.codex\\skills\\open-source-adapter\\tests\\
-    Copy-Item -Recurse -Force prompts\\*   C:\\Users\\HP\\.codex\\skills\\open-source-adapter\\prompts\\
-    Copy-Item -Force SKILL.md             C:\\Users\\HP\\.codex\\skills\\open-source-adapter\\SKILL.md
-    Copy-Item -Force PROJECT_REVIEW.md    C:\\Users\\HP\\.codex\\skills\\open-source-adapter\\PROJECT_REVIEW.md
-    Copy-Item -Force NEXT_STAGE_PROMPT.md  C:\\Users\\HP\\.codex\\skills\\open-source-adapter\\NEXT_STAGE_PROMPT.md
-    Copy-Item -Force PROJECT_STRUCTURE.md  C:\\Users\\HP\\.codex\\skills\\open-source-adapter\\PROJECT_STRUCTURE.md
-    Copy-Item -Force ROADMAP.md           C:\\Users\\HP\\.codex\\skills\\open-source-adapter\\ROADMAP.md
+    Copy-Item -Recurse -Force scripts\* C:\Users\HP\.codex\skills\open-source-adapter\scripts\
+    Copy-Item -Recurse -Force tests\*     C:\Users\HP\.codex\skills\open-source-adapter\tests\
+    Copy-Item -Recurse -Force prompts\*   C:\Users\HP\.codex\skills\open-source-adapter\prompts\
+    Copy-Item -Force SKILL.md             C:\Users\HP\.codex\skills\open-source-adapter\SKILL.md
+    Copy-Item -Force PROJECT_REVIEW.md    C:\Users\HP\.codex\skills\open-source-adapter\PROJECT_REVIEW.md
+    Copy-Item -Force NEXT_STAGE_PROMPT.md  C:\Users\HP\.codex\skills\open-source-adapter\NEXT_STAGE_PROMPT.md
+    Copy-Item -Force PROJECT_STRUCTURE.md  C:\Users\HP\.codex\skills\open-source-adapter\PROJECT_STRUCTURE.md
+    Copy-Item -Force ROADMAP.md           C:\Users\HP\.codex\skills\open-source-adapter\ROADMAP.md
+    Copy-Item -Force NEXT_CONVERSATION_PROMPT.md C:\Users\HP\.codex\skills\open-source-adapter\NEXT_CONVERSATION_PROMPT.md
