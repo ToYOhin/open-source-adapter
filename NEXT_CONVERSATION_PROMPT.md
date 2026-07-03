@@ -13,44 +13,22 @@ https://github.com/ToYOhin/open-source-adapter
 ```
 
 Current state:
-- Stage 9 is complete.
-- Local tests: `python -m pytest tests/ -q` -> `176 passed`.
-- `scripts/oss_eval.py` no longer contains the legacy `github_api()` helper.
-- Evaluation data now flows through `scripts/oss_platform.py` adapters.
-- `scripts/oss_eval.py` is currently 563 lines.
+- Stage 10 is complete.
+- Release target is `v0.1.0`.
+- Local tests: `python -m pytest tests/ -q` -> `189 passed`.
+- `scripts/oss_scoring.py` contains `ScoreDimension`, `GRADE_THRESHOLDS`, `calc_grade`, `days_since`, and five `score_*` functions.
+- `scripts/oss_eval.py` keeps compatibility re-exports and is about 333 lines.
+- Community health files and release notes are present.
 - Local skill mirror: `C:\Users\HP\.codex\skills\open-source-adapter`.
 
-Next target: Stage 10.
+If release has not been completed yet:
+1. Push final commit to `master`.
+2. Wait for GitHub Actions to pass.
+3. Tag `v0.1.0`.
+4. Create the GitHub Release using `RELEASE_NOTES.md`.
+5. Sync and verify the local skill mirror.
 
-Goal:
-- Split pure scoring logic out of `oss_eval.py` into `scripts/oss_scoring.py`.
-- Keep public imports from `oss_eval.py` compatible, using re-exports if needed.
-- Update `oss_score.py` to import scoring logic from the new module where sensible.
-- Avoid report-export or prompt-JSON expansion; that belongs to Stage 12.
-
-Suggested scope:
-1. Create `scripts/oss_scoring.py`.
-2. Move:
-   - `GRADE_THRESHOLDS`
-   - `calc_grade`
-   - `score_license`
-   - `score_activity`
-   - `score_community`
-   - `score_governance`
-   - `score_risk`
-3. Preserve existing behavior and tests.
-4. Keep the Stage 9 adapter-only guard tests green.
-
-Verification:
-
-```powershell
-cd H:\codex-output\open-source-adapter-tmp
-python -m pytest tests/ -q
-python scripts\oss_eval.py https://github.com/axios/axios --json
-python scripts\oss_cli.py score https://github.com/axios/axios --preset enterprise --json
-```
-
-When complete:
-- Commit and push to `master`.
-- Confirm the latest GitHub Actions run is green.
-- Sync the repo to `C:\Users\HP\.codex\skills\open-source-adapter`.
+If release is already complete:
+- Treat the repo as v0.1.0 baseline.
+- Next optional track is Stage 12: JSON prompt integration and report export formats.
+- Packaging is a separate track; do not add `pyproject.toml` unless explicitly requested.

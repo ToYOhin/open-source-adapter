@@ -1,7 +1,8 @@
 # open-source-adapter Roadmap
 
-> Current repo state: Stage 9 is implemented and locally verified with `python -m pytest tests/ -q` -> `176 passed`.
-> GitHub Actions status should be checked against the latest `master` run after each push.
+> Current repo state: Stage 10 and v0.1.0 release preparation are implemented locally.
+> Latest local verification target: `python -m pytest tests/ -q` -> `189 passed`.
+> GitHub Actions must be checked against the latest `master` run after push.
 
 ---
 
@@ -15,43 +16,30 @@
 | Stage 11 | Unified CLI entrypoint with compatible thin wrappers | `298939b` |
 | Stage 11.1 | Fixed real CLI and Python 3.11/3.12 CI crashes | `daaeac1` |
 | Stage 11.2 | Added score/analyze/security regression coverage | `daaeac1` |
-| Stage 9 | Unified the evaluation API layer and removed the old `oss_eval.py` `github_api()` path | latest `master` |
+| Stage 9 | Unified the evaluation API layer and removed the old `oss_eval.py` `github_api()` path | `a1aab1b` |
+| Stage 10 | Split pure scoring primitives into `scripts/oss_scoring.py` | `0ebb4e9` |
+| Finalization | Added community health files, changelog, release notes, and Dependabot config | pending release commit |
 
 ---
 
-## Next Stages
+## Release Checklist: v0.1.0
 
-### Stage 10: Split Scoring Module
-
-Goal: reduce `oss_eval.py` complexity without changing public behavior.
-
-Scope:
-- Create `scripts/oss_scoring.py`.
-- Move pure scoring constants/functions:
-  - `GRADE_THRESHOLDS`
-  - `calc_grade`
-  - `score_license`
-  - `score_activity`
-  - `score_community`
-  - `score_governance`
-  - `score_risk`
-- Keep compatibility for imports that currently come from `oss_eval.py`.
-- Update `oss_score.py` imports where appropriate.
-- Keep the Stage 9 adapter-only tests green.
-
-Expected artifacts:
-- `scripts/oss_scoring.py`
-- `oss_eval.py` below 500 lines if practical
-
-Verification:
-
-```powershell
-python -m pytest tests/ -q
-python scripts\oss_eval.py https://github.com/axios/axios --json
-python scripts\oss_cli.py score https://github.com/axios/axios --preset enterprise --json
-```
+- [x] Keep runtime standard-library only.
+- [x] Keep thin wrapper entrypoints compatible.
+- [x] Split scoring primitives out of `oss_eval.py`.
+- [x] Add `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`.
+- [x] Add issue templates and PR template.
+- [x] Add `CHANGELOG.md` and `RELEASE_NOTES.md`.
+- [x] Add Dependabot for GitHub Actions.
+- [ ] Push final release commit.
+- [ ] Confirm latest GitHub Actions run is green.
+- [ ] Create and push tag `v0.1.0`.
+- [ ] Create GitHub Release from `RELEASE_NOTES.md`.
+- [ ] Sync to `C:\Users\HP\.codex\skills\open-source-adapter`.
 
 ---
+
+## Future Work
 
 ### Stage 12: Prompt JSON Integration and Report Export
 
@@ -66,39 +54,34 @@ Verification:
 python scripts\oss_compare.py --from-file urls.txt --format csv --output compare.csv
 ```
 
+### Packaging Track
+
+Only start this if the project should become a pip-installable CLI:
+
+- Add `pyproject.toml`.
+- Decide package name and console scripts.
+- Add packaging tests.
+
 ---
 
 ## Constraints
 
-- Keep the project standard-library only.
+- Keep the project standard-library only at runtime.
 - Preserve GitHub behavior and CLI compatibility.
 - Keep all existing tests passing.
 - Prefer small, verified changes over broad rewrites.
 - Do not overwrite unrelated user changes.
 
-## Release Checklist
+## Release Commands
 
 ```powershell
 cd H:\codex-output\open-source-adapter-tmp
 python -m pytest tests/ -q
 git status --short
-git add -A
-git commit -m "MSG_PLACEHOLDER"
 git push origin master
 gh run list --repo ToYOhin/open-source-adapter --limit 3
-```
-
-Sync to the local Codex skill mirror after the pushed Actions run is green:
-
-```powershell
-Copy-Item -Recurse -Force scripts\* C:\Users\HP\.codex\skills\open-source-adapter\scripts\
-Copy-Item -Recurse -Force tests\* C:\Users\HP\.codex\skills\open-source-adapter\tests\
-Copy-Item -Recurse -Force prompts\* C:\Users\HP\.codex\skills\open-source-adapter\prompts\
-Copy-Item -Force SKILL.md C:\Users\HP\.codex\skills\open-source-adapter\SKILL.md
-Copy-Item -Force README.md C:\Users\HP\.codex\skills\open-source-adapter\README.md
-Copy-Item -Force PROJECT_REVIEW.md C:\Users\HP\.codex\skills\open-source-adapter\PROJECT_REVIEW.md
-Copy-Item -Force NEXT_STAGE_PROMPT.md C:\Users\HP\.codex\skills\open-source-adapter\NEXT_STAGE_PROMPT.md
-Copy-Item -Force PROJECT_STRUCTURE.md C:\Users\HP\.codex\skills\open-source-adapter\PROJECT_STRUCTURE.md
-Copy-Item -Force ROADMAP.md C:\Users\HP\.codex\skills\open-source-adapter\ROADMAP.md
-Copy-Item -Force NEXT_CONVERSATION_PROMPT.md C:\Users\HP\.codex\skills\open-source-adapter\NEXT_CONVERSATION_PROMPT.md
+gh run watch <RUN_ID> --repo ToYOhin/open-source-adapter --exit-status
+git tag v0.1.0
+git push origin v0.1.0
+gh release create v0.1.0 --repo ToYOhin/open-source-adapter --title "Open Source Adapter v0.1.0" --notes-file RELEASE_NOTES.md
 ```

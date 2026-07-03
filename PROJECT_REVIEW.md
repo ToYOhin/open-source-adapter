@@ -2,10 +2,10 @@
 
 ## Current Conclusion
 
-As of Stage 9, the project is a usable Codex skill and CLI toolkit for evaluating, auditing, analyzing, comparing, and integrating open-source dependencies.
+As of Stage 10 and the v0.1.0 release preparation pass, the project is a complete local Codex skill and CLI toolkit for evaluating, auditing, analyzing, comparing, and integrating open-source dependencies.
 
 Current verified baseline:
-- Local tests: `176 passed`
+- Local tests: `189 passed`
 - Local Python used for verification: 3.14.2
 - CI target: Python 3.11 / 3.12 / 3.14
 - Remote: `https://github.com/ToYOhin/open-source-adapter` (private)
@@ -18,61 +18,52 @@ Current verified baseline:
    - Existing script entrypoints remain compatible thin wrappers.
 
 2. CLI and CI stabilization
-   - Fixed Python 3.11/3.12 CI failures caused by missing `Any` import.
+   - Fixed Python 3.11/3.12 CI compatibility issues.
    - Fixed real CLI crashes for score presets, analyze offline mode, and GitHub security token resolution.
    - Added encoding-safe security output for Windows default consoles.
 
-3. Stage 9 API-layer unification
+3. Platform adapter unification
    - Removed the legacy `oss_eval.py` `github_api()` helper.
-   - Removed direct `socket`, `urllib`, and `oss_cache` imports from `oss_eval.py`.
-   - Kept evaluation data fetching behind `oss_platform` adapters.
-   - Updated `oss_analyze.py` compatibility helpers to use `create_adapter()`.
-   - Removed stale `github_api` imports from `oss_score.py` and `oss_compare.py`.
+   - Kept repository data fetching behind `oss_platform` adapters.
+   - Updated analyze helpers to use `create_adapter()`.
 
-4. Test hardening
-   - Added adapter-only source guard tests for `oss_eval.py`.
-   - Current coverage includes scoring, cache behavior, platform adapters, unified CLI dispatch, security regressions, analyze regressions, and compare dispatch behavior.
+4. Stage 10 scoring split
+   - Added `scripts/oss_scoring.py`.
+   - Moved `ScoreDimension`, `GRADE_THRESHOLDS`, `calc_grade`, `days_since`, and five scoring functions into the new module.
+   - Kept `oss_eval.py` compatibility re-exports.
+   - Reduced `oss_eval.py` from 563 lines to about 333 lines.
+
+5. Release readiness
+   - Added `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`.
+   - Added GitHub issue templates and PR template.
+   - Added Dependabot config for GitHub Actions.
+   - Added `CHANGELOG.md` and `RELEASE_NOTES.md` for `v0.1.0`.
 
 ## Remaining Gaps
 
-### 1. `oss_eval.py` still has too many responsibilities
+### 1. Report export formats are still basic
 
-It now uses the unified adapter layer, but still owns:
-- output dataclasses
-- date helpers
-- scoring functions
-- evaluation orchestration
-- CLI rendering
+Markdown and JSON paths work. CSV/HTML/SARIF export belongs to Stage 12.
 
-Stage 10 should split pure scoring logic into `scripts/oss_scoring.py`.
+### 2. GitLab scoring remains conservative
 
-### 2. `oss_score.py` and `oss_eval.py` still overlap
+GitLab evaluation runs end to end, but governance/license fields can be lower because GitLab API metadata differs from GitHub metadata.
 
-`oss_score.evaluate_with_weights()` and `oss_eval.evaluate()` still share similar dimension-building logic. Keep Stage 10 conservative: split scoring first, then consider orchestration cleanup later.
+### 3. Not packaged for PyPI
 
-### 3. GitLab scoring remains conservative
-
-GitLab evaluation runs end to end, but governance/license fields can be lower because GitLab API metadata differs from GitHub metadata. Later stages can improve GitLab-specific mapping.
-
-### 4. Prompt JSON integration is not closed-loop yet
-
-`prompts/01-evaluate.md` does not fully explain how agents should consume `oss_eval.py --json` or `oss_compare.py --json`. This is a Stage 12 concern.
+This release is intentionally a Codex skill and local script toolkit. Add `pyproject.toml` only if pip installation becomes a goal.
 
 ## Recommended Next Stage
 
-Stage 10: split scoring module.
-
-Target changes:
-- Create `scripts/oss_scoring.py`.
-- Move `GRADE_THRESHOLDS`, `calc_grade`, and the five `score_*` functions.
-- Keep `oss_eval.py` re-exports so existing tests and external imports remain compatible.
-- Update `oss_score.py` imports where appropriate.
-- Keep all 176 tests passing.
-
-Verification:
+Finish and verify `v0.1.0`:
 
 ```powershell
 python -m pytest tests/ -q
-python scripts\oss_eval.py https://github.com/axios/axios --json
-python scripts\oss_cli.py score https://github.com/axios/axios --preset enterprise --json
+git push origin master
+gh run watch <RUN_ID> --repo ToYOhin/open-source-adapter --exit-status
+git tag v0.1.0
+git push origin v0.1.0
+gh release create v0.1.0 --repo ToYOhin/open-source-adapter --title "Open Source Adapter v0.1.0" --notes-file RELEASE_NOTES.md
 ```
+
+After release, the next optional development track is Stage 12.

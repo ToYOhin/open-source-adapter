@@ -1,59 +1,63 @@
 # open-source-adapter Project Structure
 
-Updated: 2026-07-02
+Updated: 2026-07-03
 
-Current local verification:
+Current local verification target:
 
 ```powershell
 python -m pytest tests/ -q
-# 176 passed
+# 189 passed
 ```
 
 ## Directory Overview
 
 ```text
 open-source-adapter/
-|-- .github/workflows/oss-audit.yml
+|-- .github/
+|   |-- ISSUE_TEMPLATE/
+|   |-- dependabot.yml
+|   |-- pull_request_template.md
+|   `-- workflows/oss-audit.yml
 |-- agents/openai.yaml
 |-- examples/
 |-- prompts/
-|   |-- 01-evaluate.md
-|   |-- 02-security.md
-|   |-- 03-analyze.md
-|   |-- 04-integrate.md
-|   `-- 05-maintain.md
 |-- references/
 |-- scripts/
-|   |-- oss_analyze.py      # README/CHANGELOG extraction and maintenance analysis
-|   |-- oss_cache.py        # local disk cache
-|   |-- oss_cli.py          # unified CLI dispatcher
-|   |-- oss_common.py       # shared CLI/output helpers
-|   |-- oss_compare.py      # multi-repo comparison and recommendation
-|   |-- oss_eval.py         # five-dimension evaluation via platform adapters
-|   |-- oss_integrate.py    # adapter template generation
-|   |-- oss_platform.py     # GitHub/GitLab platform adapters
-|   |-- oss_quickstart.py   # temp install and smoke test
-|   |-- oss_score.py        # custom weights, presets, batch scoring
-|   `-- oss_security.py     # OSV/CVE, SBOM, GitHub security audit
+|   |-- oss_analyze.py
+|   |-- oss_cache.py
+|   |-- oss_cli.py
+|   |-- oss_common.py
+|   |-- oss_compare.py
+|   |-- oss_eval.py
+|   |-- oss_integrate.py
+|   |-- oss_platform.py
+|   |-- oss_quickstart.py
+|   |-- oss_score.py
+|   |-- oss_scoring.py
+|   `-- oss_security.py
 |-- tests/
+|-- CHANGELOG.md
+|-- CODE_OF_CONDUCT.md
+|-- CONTRIBUTING.md
 |-- README.md
+|-- RELEASE_NOTES.md
 |-- ROADMAP.md
-|-- SKILL.md
-|-- NEXT_STAGE_PROMPT.md
-`-- PROJECT_STRUCTURE.md
+|-- SECURITY.md
+`-- SKILL.md
 ```
 
 ## Script Line Counts
 
 | File | Lines |
 |------|------:|
-| `oss_eval.py` | 563 |
 | `oss_integrate.py` | 473 |
 | `oss_security.py` | 455 |
 | `oss_platform.py` | 344 |
-| `oss_score.py` | 339 |
+| `oss_score.py` | 341 |
 | `oss_analyze.py` | 333 |
+| `oss_eval.py` | 333 |
 | `oss_compare.py` | 252 |
+| `oss_scoring.py` | 236 |
 | `oss_quickstart.py` | 157 |
 | `oss_cache.py` | 144 |
 | `oss_cli.py` | 72 |
@@ -61,17 +65,19 @@ open-source-adapter/
 
 ## Current Architecture
 
-- `oss_eval.py` no longer performs direct GitHub HTTP calls. Repository data is fetched through `oss_platform.create_adapter()`.
+- `oss_cli.py` is the unified command dispatcher.
+- `oss_eval.py` owns evaluation orchestration, JSON/Markdown rendering, and compatibility re-exports.
+- `oss_scoring.py` owns scoring primitives: `ScoreDimension`, `GRADE_THRESHOLDS`, `calc_grade`, `days_since`, and the five `score_*` functions.
 - `oss_platform.py` owns GitHub/GitLab URL parsing, API access, cache access, token resolution, and offline behavior.
-- `oss_score.py` reuses scoring functions and supports `--preset default|enterprise|startup`.
-- `oss_compare.py` delegates evaluation to `oss_score.evaluate_with_weights()`.
-- `oss_analyze.py` compatibility helpers `fetch_readme()` and `fetch_changelog()` now use platform adapters too.
+- `oss_score.py` imports scoring primitives from `oss_scoring.py` and keeps custom-weight/preset scoring.
+- `oss_compare.py` delegates weighted evaluation to `oss_score.evaluate_with_weights()`.
+- `oss_analyze.py` compatibility helpers use platform adapters for README/CHANGELOG fetching.
 
 ## Test Coverage Map
 
 | Test File | Focus |
 |-----------|-------|
-| `test_oss_eval.py` | grade boundaries, five scoring functions, Stage 9 adapter-only source guards |
+| `test_oss_eval.py` | grade boundaries, scoring behavior, Stage 9 adapter-only guard, Stage 10 scoring-module split |
 | `test_oss_score.py` | weight parsing, presets, JSON re-scoring |
 | `test_oss_compare.py` | ranking, recommendations, rendering, `evaluate_repo` dispatch |
 | `test_oss_analyze.py` | README/CHANGELOG extraction, maintenance status, offline CLI regression |
@@ -85,8 +91,7 @@ open-source-adapter/
 
 ```powershell
 python -m pytest tests/ -q
-python scripts\oss_eval.py https://github.com/axios/axios --json
-python scripts\oss_eval.py https://gitlab.com/gitlab-org/gitlab-runner --json
+python scripts\oss_cli.py eval https://github.com/axios/axios --json
 python scripts\oss_cli.py score https://github.com/axios/axios --preset enterprise --json
 python scripts\oss_cli.py security batch-osv PyPI requests
 ```

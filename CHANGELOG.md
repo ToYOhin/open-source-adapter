@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+## v0.1.0 - 2026-07-03
+
+Initial release candidate for the Open Source Adapter Codex skill and CLI toolkit.
+
+### Added
+
+- Unified CLI entrypoint: `oss_cli.py`.
+- GitHub and GitLab platform adapter layer.
+- Five-dimension project evaluation with A-F grading.
+- Custom scoring presets for default, enterprise, and startup adoption.
+- Multi-project comparison and recommendation flow.
+- README/CHANGELOG maintenance analysis.
+- OSV/CVE checks, GitHub security audit, and minimal SBOM generation.
+- Quickstart smoke-test helper for npm, pnpm, yarn, pip, uv, and cargo.
+- Adapter scaffolding templates for TypeScript, JavaScript, Python, Go, and Rust.
+- Local cache with TTL, offline fallback, LRU size enforcement, and corrupt-file tolerance.
+- Regression test suite covering 189 tests.
+- GitHub Actions matrix for Python 3.11, 3.12, and 3.14.
+
+### Changed
+
+- Split pure scoring primitives into `scripts/oss_scoring.py`.
+- Routed evaluation data fetching through `oss_platform` adapters.
+- Preserved compatibility imports from `oss_eval.py`.
+- Updated project handoff and roadmap documents for final release flow.
+
+### Fixed
+
+- Python 3.11/3.12 CI compatibility for security reports.
+- Real CLI crashes in score presets, analyze offline mode, and GitHub security token resolution.
+- Windows console encoding failures in security report output.
+- Legacy direct GitHub API path in `oss_eval.py`.
+
+### Release Notes
+
+- This release is intended for local Codex skill usage and direct script execution.
+- The project remains standard-library only at runtime.
+- PyPI packaging is not included in this release.

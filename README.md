@@ -24,6 +24,7 @@ This skill guides Codex through a structured workflow when you want to use any t
 | `scripts/oss_security.py` | CVE scanning (OSV), GitHub security audit, SBOM generation |
 | `scripts/oss_quickstart.py` | Quick-install + smoke test in temp dir (npm/pnpm/yarn/pip/uv/cargo) |
 | `scripts/oss_integrate.py` | Auto-generate adapter layer templates (ts/js/py/go/rs) |
+| `scripts/oss_scoring.py` | Shared scoring primitives used by eval and score |
 | `scripts/oss_cache.py` | Local disk cache with TTL (used internally by other scripts) |
 
 ## Quick Start
@@ -63,7 +64,7 @@ python scripts/oss_integrate.py --project . --language ts --package axios --adap
 ## CI/CD
 
 `.github/workflows/oss-audit.yml` runs on every PR:
-- pytest (176 tests across Python 3.11/3.12/3.14)
+- pytest (189 tests across Python 3.11/3.12/3.14)
 - smoke tests for `oss_eval`, `oss_analyze`, `oss_security`
 
 ## Tests
@@ -73,6 +74,12 @@ python -m pytest tests/ -v
 ```
 
 Coverage: grade boundaries, adapter-only eval enforcement, governance edge cases, weight normalization and presets, cache TTL, README/CHANGELOG extraction, unified CLI dispatch, and security report regressions.
+
+## Release
+
+Current release target: `v0.1.0`.
+
+See [`CHANGELOG.md`](CHANGELOG.md), [`RELEASE_NOTES.md`](RELEASE_NOTES.md), [`SECURITY.md`](SECURITY.md), and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Installation
 
