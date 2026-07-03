@@ -2,12 +2,13 @@
 
 ## Current Conclusion
 
-As of Stage 10 and the v0.1.0 release preparation pass, the project is a complete local Codex skill and CLI toolkit for evaluating, auditing, analyzing, comparing, and integrating open-source dependencies.
+As of Stage 10 and the v0.1.0 release, the project is a complete local Codex skill and CLI toolkit for evaluating, auditing, analyzing, comparing, and integrating open-source dependencies.
 
 Current verified baseline:
 - Local tests: `189 passed`
 - Local Python used for verification: 3.14.2
 - CI target: Python 3.11 / 3.12 / 3.14
+- Release: `v0.1.0`
 - Remote: `https://github.com/ToYOhin/open-source-adapter` (private)
 - Local skill mirror: `C:\Users\HP\.codex\skills\open-source-adapter`
 
@@ -55,15 +56,9 @@ This release is intentionally a Codex skill and local script toolkit. Add `pypro
 
 ## Recommended Next Stage
 
-Finish and verify `v0.1.0`:
+Treat `v0.1.0` as the stable baseline. The next optional feature track is Stage 12.
 
 ```powershell
 python -m pytest tests/ -q
-git push origin master
-gh run watch <RUN_ID> --repo ToYOhin/open-source-adapter --exit-status
-git tag v0.1.0
-git push origin v0.1.0
-gh release create v0.1.0 --repo ToYOhin/open-source-adapter --title "Open Source Adapter v0.1.0" --notes-file RELEASE_NOTES.md
+gh release view v0.1.0 --repo ToYOhin/open-source-adapter
 ```
-
-After release, the next optional development track is Stage 12.

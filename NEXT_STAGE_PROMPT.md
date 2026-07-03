@@ -1,4 +1,4 @@
-# open-source-adapter v0.1.0 Release Handoff Prompt
+# open-source-adapter Post-v0.1.0 Handoff Prompt
 
 Take over this repository:
 
@@ -13,19 +13,24 @@ https://github.com/ToYOhin/open-source-adapter
 ```
 
 Current state:
-- Stage 10 is implemented.
+- `v0.1.0` GitHub Release exists.
+- Release URL: `https://github.com/ToYOhin/open-source-adapter/releases/tag/v0.1.0`
+- Stage 10 is complete.
 - `scripts/oss_scoring.py` owns scoring primitives.
-- `scripts/oss_eval.py` re-exports scoring symbols for compatibility and is down to about 333 lines.
-- Release health files are present: `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue templates, PR template, Dependabot, `CHANGELOG.md`, `RELEASE_NOTES.md`.
+- `scripts/oss_eval.py` re-exports scoring symbols for compatibility and is about 333 lines.
 - Local test baseline: `python -m pytest tests/ -q` -> `189 passed`.
+- Latest release CI run: `28631393702` -> success on Python 3.11 / 3.12 / 3.14.
+- GitHub community profile health reached 100 after adding community files.
 - Local skill mirror path: `C:\Users\HP\.codex\skills\open-source-adapter`.
 
-Immediate goal:
-1. Confirm the final release commit is pushed.
-2. Confirm GitHub Actions is green on Python 3.11 / 3.12 / 3.14.
-3. Create tag `v0.1.0`.
-4. Create the GitHub Release from `RELEASE_NOTES.md`.
-5. Sync the repo into the local skill mirror and verify hashes/tests.
+Immediate maintenance goal:
+1. Confirm the local skill mirror is synced with current `master`.
+2. Run `python -m pytest tests/ -q` from the installed skill mirror.
+3. Treat `v0.1.0` as the stable baseline.
+
+Future optional tracks:
+- Stage 12: JSON prompt integration and CSV/HTML/SARIF report export.
+- Packaging track: add `pyproject.toml` only if pip installation becomes a real goal.
 
 Verification commands:
 
@@ -35,10 +40,5 @@ python -m pytest tests/ -q
 python scripts\oss_cli.py eval https://github.com/axios/axios --json
 python scripts\oss_cli.py score https://github.com/axios/axios --preset enterprise --json
 python scripts\oss_cli.py security batch-osv PyPI requests
-gh run list --repo ToYOhin/open-source-adapter --limit 3
+gh release view v0.1.0 --repo ToYOhin/open-source-adapter
 ```
-
-After `v0.1.0`:
-- Do not expand report formats unless starting Stage 12.
-- Do not add packaging unless starting the packaging track.
-- Keep runtime dependencies standard-library only.

@@ -77,7 +77,7 @@ Coverage: grade boundaries, adapter-only eval enforcement, governance edge cases
 
 ## Release
 
-Current release target: `v0.1.0`.
+Current release: [`v0.1.0`](https://github.com/ToYOhin/open-source-adapter/releases/tag/v0.1.0).
 
 See [`CHANGELOG.md`](CHANGELOG.md), [`RELEASE_NOTES.md`](RELEASE_NOTES.md), [`SECURITY.md`](SECURITY.md), and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

@@ -1,8 +1,6 @@
 # open-source-adapter Roadmap
 
-> Current repo state: Stage 10 and v0.1.0 release preparation are implemented locally.
-> Latest local verification target: `python -m pytest tests/ -q` -> `189 passed`.
-> GitHub Actions must be checked against the latest `master` run after push.
+> Current repo state: `v0.1.0` is released, Stage 10 is complete, and the latest verified local test target is `python -m pytest tests/ -q` -> `189 passed`.
 
 ---
 
@@ -18,7 +16,8 @@
 | Stage 11.2 | Added score/analyze/security regression coverage | `daaeac1` |
 | Stage 9 | Unified the evaluation API layer and removed the old `oss_eval.py` `github_api()` path | `a1aab1b` |
 | Stage 10 | Split pure scoring primitives into `scripts/oss_scoring.py` | `0ebb4e9` |
-| Finalization | Added community health files, changelog, release notes, and Dependabot config | pending release commit |
+| Finalization | Added community health files, changelog, release notes, and Dependabot config | `242182d` |
+| v0.1.0 | First GitHub Release | `242182d` |
 
 ---
 
@@ -31,10 +30,10 @@
 - [x] Add issue templates and PR template.
 - [x] Add `CHANGELOG.md` and `RELEASE_NOTES.md`.
 - [x] Add Dependabot for GitHub Actions.
-- [ ] Push final release commit.
-- [ ] Confirm latest GitHub Actions run is green.
-- [ ] Create and push tag `v0.1.0`.
-- [ ] Create GitHub Release from `RELEASE_NOTES.md`.
+- [x] Push final release commit.
+- [x] Confirm latest GitHub Actions run is green.
+- [x] Create and push tag `v0.1.0`.
+- [x] Create GitHub Release from `RELEASE_NOTES.md`.
 - [ ] Sync to `C:\Users\HP\.codex\skills\open-source-adapter`.
 
 ---
@@ -72,16 +71,9 @@ Only start this if the project should become a pip-installable CLI:
 - Prefer small, verified changes over broad rewrites.
 - Do not overwrite unrelated user changes.
 
-## Release Commands
+## Release Evidence
 
 ```powershell
-cd H:\codex-output\open-source-adapter-tmp
-python -m pytest tests/ -q
-git status --short
-git push origin master
-gh run list --repo ToYOhin/open-source-adapter --limit 3
-gh run watch <RUN_ID> --repo ToYOhin/open-source-adapter --exit-status
-git tag v0.1.0
-git push origin v0.1.0
-gh release create v0.1.0 --repo ToYOhin/open-source-adapter --title "Open Source Adapter v0.1.0" --notes-file RELEASE_NOTES.md
+gh run view 28631393702 --repo ToYOhin/open-source-adapter --json status,conclusion
+gh release view v0.1.0 --repo ToYOhin/open-source-adapter
 ```
