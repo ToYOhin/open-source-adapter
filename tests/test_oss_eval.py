@@ -27,6 +27,7 @@ from oss_eval import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OSS_EVAL_SOURCE = REPO_ROOT / "scripts" / "oss_eval.py"
+OSS_SCORING_SOURCE = REPO_ROOT / "scripts" / "oss_scoring.py"
 
 
 class TestCalcGrade:
@@ -62,6 +63,39 @@ class TestAdapterOnlyEval:
     def test_no_direct_network_or_cache_imports(self, forbidden):
         source = OSS_EVAL_SOURCE.read_text(encoding="utf-8")
         assert forbidden not in source
+
+
+class TestScoringModuleSplit:
+    """Stage 10 keeps pure scoring logic in oss_scoring."""
+
+    @pytest.mark.parametrize("name", [
+        "GRADE_THRESHOLDS",
+        "calc_grade",
+        "score_license",
+        "score_activity",
+        "score_community",
+        "score_governance",
+        "score_risk",
+    ])
+    def test_scoring_symbols_are_defined_in_oss_scoring(self, name):
+        source = OSS_SCORING_SOURCE.read_text(encoding="utf-8")
+        if name == "GRADE_THRESHOLDS":
+            assert "GRADE_THRESHOLDS =" in source
+        else:
+            assert f"def {name}(" in source
+
+    @pytest.mark.parametrize("name", [
+        "calc_grade",
+        "score_license",
+        "score_activity",
+        "score_community",
+        "score_governance",
+        "score_risk",
+    ])
+    def test_oss_eval_reexports_scoring_symbols(self, name):
+        source = OSS_EVAL_SOURCE.read_text(encoding="utf-8")
+        assert f"def {name}(" not in source
+        assert "from oss_scoring import" in source
 
 
 class TestScoreGovernance:

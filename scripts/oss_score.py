@@ -24,13 +24,15 @@ import json
 import sys
 from datetime import datetime, timezone
 
-# Import scoring logic from oss_eval v2
 from oss_platform import parse_repo_url, create_adapter, resolve_token, reset_api_stats, print_api_stats
-from oss_eval import (
-    ScoreDimension, EvalResult, calc_grade,
+from oss_scoring import (
+    ScoreDimension, calc_grade,
     score_license, score_activity, score_community,
     score_governance, score_risk,
     days_since,
+)
+from oss_eval import (
+    EvalResult,
     render_markdown, render_json,
 )
 
