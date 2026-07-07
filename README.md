@@ -55,6 +55,13 @@ Direct script entrypoints remain available under `scripts/`, while `scripts/oss_
 
 Examples live in `examples/`, reusable background material lives in `references/`, and regression tests live in `tests/`.
 
+## Maintainer Handoff
+
+Long-term maintenance notes live under `docs/` so the repository root stays focused:
+
+- [`docs/maintenance-handoff.md`](docs/maintenance-handoff.md) records the current source-of-truth paths, verification checklist, release flow, and next-task options.
+- [`docs/new-conversation-prompt.md`](docs/new-conversation-prompt.md) is the compact prompt to paste into a fresh Codex window.
+
 ## Quality
 
 ```powershell

@@ -4,7 +4,10 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
-No changes yet.
+### Added
+
+- Added long-term maintenance handoff docs under `docs/`.
+- Added a compact new-conversation prompt for future Codex sessions.
 
 ## v0.1.1 - 2026-07-07
 
