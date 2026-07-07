@@ -55,6 +55,15 @@ Direct script entrypoints remain available under `scripts/`, while `scripts/oss_
 
 Examples live in `examples/`, reusable background material lives in `references/`, and regression tests live in `tests/`.
 
+## Examples
+
+Machine-readable sample outputs:
+
+- [`examples/eval-requests.json`](examples/eval-requests.json): point-in-time output from `python scripts\oss_cli.py eval https://github.com/psf/requests --json`.
+- [`examples/compare-http-clients.csv`](examples/compare-http-clients.csv): point-in-time output from `python scripts\oss_cli.py compare https://github.com/axios/axios https://github.com/nodejs/undici --format csv`.
+
+Scores and repository metadata can drift; rerun the commands before making an adoption decision.
+
 ## Maintainer Handoff
 
 Long-term maintenance notes live under `docs/` so the repository root stays focused:
@@ -68,9 +77,9 @@ Long-term maintenance notes live under `docs/` so the repository root stays focu
 python -m pytest tests/ -q
 ```
 
-Current baseline: 192 tests across Python 3.11, 3.12, and 3.14 in GitHub Actions.
+Current baseline: 194 tests across Python 3.11, 3.12, and 3.14 in GitHub Actions.
 
-Coverage includes scoring boundaries, platform adapters, CLI dispatch, compare JSON/CSV rendering, cache behavior, README/CHANGELOG extraction, and security report regressions.
+Coverage includes scoring boundaries, platform adapters, CLI dispatch, compare JSON/CSV rendering, example fixture validation, cache behavior, README/CHANGELOG extraction, and security report regressions.
 
 ## Install As A Local Skill
 
