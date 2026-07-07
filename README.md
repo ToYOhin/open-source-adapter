@@ -1,104 +1,87 @@
 # Open Source Adapter
 
-Codex Skill for evaluating, integrating, adapting, and maintaining open-source projects in your codebase.
+Codex skill and standard-library Python CLI for evaluating whether an open-source dependency is safe enough to adopt.
 
-## What It Does
+[![OSS Audit](https://github.com/ToYOhin/open-source-adapter/actions/workflows/oss-audit.yml/badge.svg?branch=master)](https://github.com/ToYOhin/open-source-adapter/actions/workflows/oss-audit.yml)
+[![Release](https://img.shields.io/github/v/release/ToYOhin/open-source-adapter?sort=semver)](https://github.com/ToYOhin/open-source-adapter/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-This skill guides Codex through a structured workflow when you want to use any third-party open-source library:
+## Why Use It
 
-1. **Evaluate** - Assess project health, license compatibility, security posture, and maintenance activity
-2. **Audit** - Scan for known CVEs, generate SBOM, check GitHub security practices
-3. **Analyze** - Auto-extract README/CHANGELOG info, check maintenance status
-4. **Experiment** - Quick-install in a temp directory and smoke-test core functionality
-5. **Integrate** - Generate a thin adapter/wrapper layer to isolate your business code from the library
-6. **Maintain** - Version locking strategy, upgrade monitoring, rollback plans, and technical debt tracking
+Open Source Adapter gives Codex a repeatable adoption workflow before a third-party library enters your codebase:
 
-## Scripts
+- evaluate repository health, license fit, governance, maintenance, and risk
+- compare alternatives with Markdown, JSON, or CSV output
+- run CVE checks, GitHub security posture audits, and minimal SBOM generation
+- smoke-test a package in a temporary environment
+- generate thin adapter-layer templates for common languages
 
-| Script | Purpose |
-|---|---|
-| `scripts/oss_eval.py` | Evaluate a GitHub/GitLab repo through the platform adapter layer |
-| `scripts/oss_score.py` | Custom-weight scoring, preset scoring, batch eval, re-score from JSON |
-| `scripts/oss_compare.py` | Multi-project comparison, ranking, auto-recommendation, JSON/CSV output |
-| `scripts/oss_analyze.py` | Auto-extract README/CHANGELOG, assess maintenance status |
-| `scripts/oss_security.py` | CVE scanning (OSV), GitHub security audit, SBOM generation |
-| `scripts/oss_quickstart.py` | Quick-install + smoke test in temp dir (npm/pnpm/yarn/pip/uv/cargo) |
-| `scripts/oss_integrate.py` | Auto-generate adapter layer templates (ts/js/py/go/rs) |
-| `scripts/oss_scoring.py` | Shared scoring primitives used by eval and score |
-| `scripts/oss_cache.py` | Local disk cache with TTL (used internally by other scripts) |
+Runtime code uses only the Python standard library.
 
 ## Quick Start
 
-```bash
-# 1. Evaluate a GitHub project
-python scripts/oss_eval.py https://github.com/axios/axios --output eval.md
-
-# 2. Score with an adoption preset
-python scripts/oss_cli.py score https://github.com/axios/axios --preset enterprise --json
-
-# 2b. Compare multiple projects as CSV
-python scripts/oss_cli.py compare --from-file urls.txt --format csv --output compare.csv
-
-# 3. Check for CVEs
-python scripts/oss_security.py npm lodash
-
-# 4. Analyze README and maintenance status
-python scripts/oss_analyze.py https://github.com/axios/axios --json
-
-# 5. Smoke-test in temp directory
-python scripts/oss_quickstart.py npm axios --import-test "const axios = require('axios'); console.log(axios.VERSION)"
-
-# 6. Generate adapter layer
-python scripts/oss_integrate.py --project . --language ts --package axios --adapter-name http-client
+```powershell
+python scripts\oss_cli.py eval https://github.com/axios/axios --json
+python scripts\oss_cli.py score https://github.com/axios/axios --preset enterprise --json
+python scripts\oss_cli.py compare https://github.com/axios/axios https://github.com/nodejs/undici --format csv --output compare.csv
+python scripts\oss_cli.py security batch-osv PyPI requests
 ```
 
-## Prompt Templates
+## Capabilities
 
-`SKILL.md` is a thin router. Detailed prompt templates are split by user intent in `prompts/`:
+| Command | Purpose |
+|---|---|
+| `eval` | Score a GitHub or GitLab repository across License, Activity, Community, Governance, and Risk |
+| `score` | Re-score with custom weights or built-in `default`, `enterprise`, and `startup` presets |
+| `compare` | Rank multiple repositories and export Markdown, JSON, or CSV |
+| `analyze` | Extract README/CHANGELOG signals and assess maintenance status |
+| `security` | Query OSV, audit GitHub security posture, or generate a minimal SBOM |
+| `quickstart` | Install a package in a temp directory and run a smoke test |
+| `integrate` | Generate adapter scaffolding for TypeScript, JavaScript, Python, Go, or Rust |
+
+Direct script entrypoints remain available under `scripts/`, while `scripts/oss_cli.py` is the recommended unified interface.
+
+## Codex Skill Layout
+
+`SKILL.md` routes user intent into focused prompt templates:
 
 | Intent | File |
-|--------|------|
-| Evaluate / Score / Compare | `prompts/01-evaluate.md` |
-| Security / CVE / SBOM | `prompts/02-security.md` |
-| README / CHANGELOG / Maintenance | `prompts/03-analyze.md` |
-| Quickstart / Integration | `prompts/04-integrate.md` |
-| Maintenance / Version / Tech-debt | `prompts/05-maintain.md` |
+|---|---|
+| Evaluate, score, compare | `prompts/01-evaluate.md` |
+| Security, CVE, SBOM | `prompts/02-security.md` |
+| README, CHANGELOG, maintenance | `prompts/03-analyze.md` |
+| Quickstart, adapter generation | `prompts/04-integrate.md` |
+| Maintenance, upgrade, rollback | `prompts/05-maintain.md` |
 
-## CI/CD
+Examples live in `examples/`, reusable background material lives in `references/`, and regression tests live in `tests/`.
 
-`.github/workflows/oss-audit.yml` runs on every PR:
-- pytest (192 tests across Python 3.11/3.12/3.14)
-- smoke tests for `oss_eval`, `oss_analyze`, `oss_security`
+## Quality
 
-## Tests
-
-```bash
-python -m pytest tests/ -v
+```powershell
+python -m pytest tests/ -q
 ```
 
-Coverage: grade boundaries, adapter-only eval enforcement, governance edge cases, weight normalization and presets, compare JSON/CSV rendering, cache TTL, README/CHANGELOG extraction, unified CLI dispatch, and security report regressions.
+Current baseline: 192 tests across Python 3.11, 3.12, and 3.14 in GitHub Actions.
 
-## Release
+Coverage includes scoring boundaries, platform adapters, CLI dispatch, compare JSON/CSV rendering, cache behavior, README/CHANGELOG extraction, and security report regressions.
 
-Current release: [`v0.1.0`](https://github.com/ToYOhin/open-source-adapter/releases/tag/v0.1.0).
+## Install As A Local Skill
 
-See [`CHANGELOG.md`](CHANGELOG.md), [`RELEASE_NOTES.md`](RELEASE_NOTES.md), [`SECURITY.md`](SECURITY.md), and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+```powershell
+xcopy /E /I open-source-adapter %USERPROFILE%\.codex\skills\open-source-adapter
+```
 
-## Installation
-
-Copy this folder into your Codex skills directory:
+On macOS or Linux:
 
 ```bash
-# Windows
-xcopy /E /I open-source-adapter %USERPROFILE%\.codex\skills\open-source-adapter
-
-# macOS / Linux
 cp -r open-source-adapter ~/.codex/skills/open-source-adapter
 ```
 
-## Project Structure
+## Release
 
-See [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md) for a full index of files, functions, and test coverage.
+Current release: [`v0.1.1`](https://github.com/ToYOhin/open-source-adapter/releases/tag/v0.1.1).
+
+See [`CHANGELOG.md`](CHANGELOG.md), [`RELEASE_NOTES.md`](RELEASE_NOTES.md), [`SECURITY.md`](SECURITY.md), and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 

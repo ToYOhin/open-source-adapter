@@ -26,7 +26,7 @@ No runtime third-party dependency is required. `pytest` is only needed for tests
 
 - [ ] `python -m pytest tests/ -q`
 - [ ] Relevant CLI smoke test has been run when a command path changes.
-- [ ] README/ROADMAP/NEXT_STAGE_PROMPT are updated if the user-facing state changes.
+- [ ] README/CHANGELOG/RELEASE_NOTES are updated if the user-facing state changes.
 - [ ] No secrets, tokens, cache files, or generated temp files are committed.
 
 ## Useful Smoke Tests
@@ -42,6 +42,6 @@ python scripts\oss_cli.py security batch-osv PyPI requests
 
 1. Keep `master` green.
 2. Update `CHANGELOG.md` and `RELEASE_NOTES.md`.
-3. Tag the release, for example `v0.1.0`.
+3. Tag the release, for example `v0.1.1`.
 4. Create the GitHub release from the tagged commit.
 5. Sync the local Codex skill mirror if this machine is the source of truth.

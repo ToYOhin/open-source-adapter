@@ -4,10 +4,24 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+No changes yet.
+
+## v0.1.1 - 2026-07-07
+
 ### Added
 
 - Documented JSON consumption guidance for `oss_eval.py --json` and `oss_compare.py --json`.
 - Added `oss_compare.py --format csv` for spreadsheet-friendly comparison output.
+
+### Changed
+
+- Refreshed the GitHub landing page with a shorter README, badges, clearer quick-start commands, and current quality/release status.
+- Updated release notes for the `v0.1.1` documentation and CSV-output release.
+- Added `.pytest_cache/` to `.gitignore`.
+
+### Removed
+
+- Removed internal handoff, roadmap, project review, and structure Markdown files from the repository root to keep the GitHub file list focused.
 
 ## v0.1.0 - 2026-07-03
 
