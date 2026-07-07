@@ -19,7 +19,7 @@ This skill guides Codex through a structured workflow when you want to use any t
 |---|---|
 | `scripts/oss_eval.py` | Evaluate a GitHub/GitLab repo through the platform adapter layer |
 | `scripts/oss_score.py` | Custom-weight scoring, preset scoring, batch eval, re-score from JSON |
-| `scripts/oss_compare.py` | Multi-project comparison, ranking, auto-recommendation |
+| `scripts/oss_compare.py` | Multi-project comparison, ranking, auto-recommendation, JSON/CSV output |
 | `scripts/oss_analyze.py` | Auto-extract README/CHANGELOG, assess maintenance status |
 | `scripts/oss_security.py` | CVE scanning (OSV), GitHub security audit, SBOM generation |
 | `scripts/oss_quickstart.py` | Quick-install + smoke test in temp dir (npm/pnpm/yarn/pip/uv/cargo) |
@@ -35,6 +35,9 @@ python scripts/oss_eval.py https://github.com/axios/axios --output eval.md
 
 # 2. Score with an adoption preset
 python scripts/oss_cli.py score https://github.com/axios/axios --preset enterprise --json
+
+# 2b. Compare multiple projects as CSV
+python scripts/oss_cli.py compare --from-file urls.txt --format csv --output compare.csv
 
 # 3. Check for CVEs
 python scripts/oss_security.py npm lodash
@@ -64,7 +67,7 @@ python scripts/oss_integrate.py --project . --language ts --package axios --adap
 ## CI/CD
 
 `.github/workflows/oss-audit.yml` runs on every PR:
-- pytest (189 tests across Python 3.11/3.12/3.14)
+- pytest (192 tests across Python 3.11/3.12/3.14)
 - smoke tests for `oss_eval`, `oss_analyze`, `oss_security`
 
 ## Tests
@@ -73,7 +76,7 @@ python scripts/oss_integrate.py --project . --language ts --package axios --adap
 python -m pytest tests/ -v
 ```
 
-Coverage: grade boundaries, adapter-only eval enforcement, governance edge cases, weight normalization and presets, cache TTL, README/CHANGELOG extraction, unified CLI dispatch, and security report regressions.
+Coverage: grade boundaries, adapter-only eval enforcement, governance edge cases, weight normalization and presets, compare JSON/CSV rendering, cache TTL, README/CHANGELOG extraction, unified CLI dispatch, and security report regressions.
 
 ## Release
 

@@ -1,96 +1,171 @@
-# 开源项目评估
+# Evaluate, Score, and Compare Open-Source Projects
 
-## 核心原则
-- **先评估，再集成**：不盲目引入，先判断质量、活跃度、许可证、安全健康度。
-- **五维评分**：License + Activity + Community + Governance + Risk = 100 分，输出 A-F 等级。
+Use this workflow when the user wants to decide whether an open-source project is trustworthy, compare alternatives, or produce an adoption recommendation.
 
-## 评分维度
+## Core Rule
 
-| 维度 | 默认权重 | 说明 |
-|------|----------|------|
-| License | 15% | MIT/Apache-2.0/BSD 满分；GPL 降分；NOASSERTION 需人工审核 |
-| Activity | 25% | 最近 commit、release 频率 (12mo)、issue 健康度 |
-| Community | 20% | Stars、Forks、贡献者数量（bus factor） |
-| Governance | 25% | SECURITY.md、CI/SAST、Branch Protection、PR Review、依赖更新工具、签名提交 |
-| Risk | 15% | 是否归档、二进制产物、许可证未检测、长期无更新 |
+Evaluate before integrating.
 
-## 平台支持
+Default dimensions:
 
-脚本默认支持以下平台 URL：
-- **GitHub**：`https://github.com/owner/repo`
-- **GitLab.com**：`https://gitlab.com/owner/repo`
-- **自建 GitLab**：`https://gitlab.example.com/owner/repo`（需配合 `--gitlab-url` 指定 base URL）
+| Dimension | Default Weight | Meaning |
+|-----------|---------------:|---------|
+| License | 15 | license compatibility and manual-review risk |
+| Activity | 25 | commit recency, release cadence, issue health |
+| Community | 20 | adoption, forks, contributor diversity |
+| Governance | 25 | security policy, CI/SAST, branch protection, PR review, dependency update tools, signed commits |
+| Risk | 15 | archived state, binary artifacts, missing license, stale maintenance, missing dependency manifests |
 
-> GitLab 项目若无 Security Advisories，Risk 维度会自动降级（-10 分），以反映平台差异。
+## Platform Support
 
-## 脚本用法
+Supported repository URLs:
 
-### oss_eval.py — 基础五维评分
+- GitHub: `https://github.com/owner/repo`
+- GitLab.com: `https://gitlab.com/group/project`
+- Self-managed GitLab with `--gitlab-url`
 
-```bash
-python scripts/oss_eval.py https://github.com/axios/axios
-python scripts/oss_eval.py https://github.com/axios/axios --json --output eval.json
+GitLab projects may receive a conservative Risk downgrade when the platform does not expose GitHub-style Security Advisories.
 
-# GitLab.com
-python scripts/oss_eval.py https://gitlab.com/gitlab-org/gitlab-runner --json
+## Human-Readable Evaluation
 
-# 自建 GitLab
-python scripts/oss_eval.py https://gitlab.example.com/group/project --gitlab-url https://gitlab.example.com --json
+Use Markdown when the user wants to read the result directly:
 
-# 通用参数
-python scripts/oss_eval.py <url> --no-cache     # 强制刷新
-python scripts/oss_eval.py --clear-cache          # 清空本地缓存
+```powershell
+python scripts\oss_cli.py eval https://github.com/axios/axios --output eval.md
+python scripts\oss_cli.py compare https://github.com/axios/axios https://github.com/nodejs/undici --recommend --output compare.md
 ```
 
-输出：总分 (0-100)、A-F 等级、各维度明细、concerns、recommendations。
+Markdown is best for:
 
-### oss_score.py — 定制权重 / 批量评估 / 预设场景
+- a single adoption memo
+- a human decision record
+- copy/paste into project docs
 
-```bash
-# 从已有 eval JSON 重新评分
-python scripts/oss_score.py --from-eval eval.json --weights "Community:30,Activity:20"
+## JSON Consumption Contract
 
-# 独立评估并调整权重
-python scripts/oss_score.py https://github.com/axios/axios --weights "License:20,Risk:25"
+Use `--json` or `--format json` when another agent, CI job, or script will consume the result.
 
-# 使用预设权重场景
-python scripts/oss_score.py https://github.com/axios/axios --preset enterprise   # 提高 Governance + Risk
-python scripts/oss_score.py https://github.com/axios/axios --preset startup      # 提高 Activity + Community
-
-# 批量评估
-python scripts/oss_score.py --batch urls.txt --output scores.md
+```powershell
+python scripts\oss_cli.py eval https://github.com/axios/axios --json --output eval.json
+python scripts\oss_cli.py compare --from-file urls.txt --format json --output compare.json
 ```
 
-权重字符串格式：`维度名:数值,维度名:数值`。未指定的维度使用默认值，总和自动归一化为 100。
-**预设权重对照**：
+### `oss_eval.py --json`
 
-| 预设 | License | Activity | Community | Governance | Risk | 适用场景 |
-|------|---------|----------|-----------|------------|------|----------|
-| default | 15 | 25 | 20 | 25 | 15 | 通用评估 |
-| enterprise | 10 | 20 | 15 | 35 | 20 | 企业级治理与安全优先 |
-| startup | 10 | 35 | 25 | 20 | 10 | 快速迭代、社区活跃优先 |
+The evaluation JSON contains:
 
+- `owner`, `repo`, `url`
+- `total_score`: numeric 0-100 score rounded to one decimal
+- `grade`: A-F grade
+- `dimensions`: list of dimension objects
+  - `name`
+  - `weight`
+  - `raw_score`
+  - `weighted`
+  - `details`
+- `raw_data`: source facts used for scoring
+- `concerns`: human-readable risk findings
+- `recommendations`: action items
 
-### oss_compare.py — 多项目并行对比（支持混合平台）
+Agent guidance:
 
-```bash
-# 命令行直接对比
-python scripts/oss_compare.py <url1> <url2> --output compare.md
+- Treat `total_score` and `grade` as summary signals, not as the whole decision.
+- Always inspect `concerns` before recommending adoption.
+- Use `raw_data.license_spdx`, `raw_data.latest_commit_days_ago`, `raw_data.contributor_count`, and governance booleans for precise reasoning.
+- If `grade` is `D`, `E`, or `F`, recommend manual review or alternatives unless the user gives a strong reason.
+- If `concerns` includes archived, unmaintained, strong copyleft, missing license, or binary artifact warnings, surface those explicitly.
 
-# 从文件批量对比 + 自动推荐（可混合 GitHub / GitLab URL）
-python scripts/oss_compare.py --from-file urls.txt --recommend --top 3
+### `oss_compare.py --json` / `--format json`
 
-# JSON 输出（便于 CI 集成）
-python scripts/oss_compare.py --from-file urls.txt --json
+The comparison JSON contains:
+
+- `weights`
+- `count`
+- `ranking`: ordered project list
+  - `rank`
+  - `owner`
+  - `repo`
+  - `url`
+  - `total_score`
+  - `grade`
+  - `dimensions`
+  - `concerns`
+- `recommendations`: optional recommendation objects when `--recommend` is used
+
+Agent guidance:
+
+- Use `ranking[0]` as the initial best candidate, then check its `concerns`.
+- Compare dimension-level tradeoffs when scores are close.
+- When `--recommend` is used, explain why each recommendation matters rather than copying the JSON verbatim.
+- If all projects have serious concerns, say that none are clean picks.
+
+## CSV Consumption Contract
+
+Use CSV when the output is meant for spreadsheets, BI tools, or simple batch post-processing:
+
+```powershell
+python scripts\oss_cli.py compare --from-file urls.txt --format csv --output compare.csv
 ```
 
-输出：排名表格、决策矩阵、最佳维度标注、避免建议。
+CSV output has one row per project after ranking.
 
-## Red Flag 自动提醒
+Columns:
 
-- GPL/AGPL 许可证：检查与项目的兼容性
-- 最新 commit > 365 天：项目可能无人维护
-- 无 SECURITY.md：发现漏洞时无披露渠道
-- 单贡献者：bus factor 风险
-- Release 包含未签名二进制：生产环境谨慎使用
-- GitLab 项目无 Security Advisories：Risk 维度已自动降级，建议额外人工审计
+- `rank`
+- `owner`
+- `repo`
+- `url`
+- `total_score`
+- `grade`
+- `license`
+- `activity`
+- `community`
+- `governance`
+- `risk`
+- `concern_count`
+- `concerns`
+
+CSV guidance:
+
+- Use CSV for tabular comparison and filtering.
+- Use JSON when an agent needs nested dimension details or recommendation objects.
+- Do not use CSV when the next step needs full `details` arrays; use JSON instead.
+
+## Scoring Presets
+
+Use `oss_score.py` when the user wants a different adoption profile:
+
+```powershell
+python scripts\oss_cli.py score https://github.com/axios/axios --preset enterprise --json
+python scripts\oss_cli.py score https://github.com/axios/axios --preset startup --json
+python scripts\oss_cli.py score https://github.com/axios/axios --weights "Governance:35,Risk:25,Activity:15"
+```
+
+Preset intent:
+
+| Preset | Intent |
+|--------|--------|
+| `default` | general-purpose adoption |
+| `enterprise` | governance and risk weighted higher |
+| `startup` | activity and community weighted higher |
+
+## Red Flags To Surface
+
+- strong copyleft license in a distribution-sensitive project
+- missing or undetected license
+- archived repository
+- latest commit older than 365 days
+- single-contributor bus factor
+- no `SECURITY.md`
+- no dependency update automation
+- release contains binary artifacts
+- GitLab metadata gaps that require manual review
+
+## Decision Output Pattern
+
+When answering the user, keep the recommendation concise:
+
+1. State the best candidate or say there is no clean pick.
+2. Give the score/grade and the top 2-3 reasons.
+3. Name the material risks.
+4. Recommend the next verification step, such as CVE scan, quickstart smoke test, or adapter generation.

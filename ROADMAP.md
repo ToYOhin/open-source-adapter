@@ -1,6 +1,6 @@
 # open-source-adapter Roadmap
 
-> Current repo state: `v0.1.0` is released, Stage 10 is complete, and the latest verified local test target is `python -m pytest tests/ -q` -> `189 passed`.
+> Current repo state: `v0.1.0` is released, Stage 12.1 CSV compare output is implemented, and the latest verified local test target is `python -m pytest tests/ -q` -> `192 passed`.
 
 ---
 
@@ -18,6 +18,7 @@
 | Stage 10 | Split pure scoring primitives into `scripts/oss_scoring.py` | `0ebb4e9` |
 | Finalization | Added community health files, changelog, release notes, and Dependabot config | `242182d` |
 | v0.1.0 | First GitHub Release | `242182d` |
+| Stage 12.1 | Documented JSON consumption and added `oss_compare.py --format csv` | pending |
 
 ---
 
@@ -40,17 +41,32 @@
 
 ## Future Work
 
-### Stage 12: Prompt JSON Integration and Report Export
+### Stage 12.1: Prompt JSON Integration and CSV Export
+
+Status: implemented locally.
 
 Scope:
 - Update `prompts/01-evaluate.md` to explain how to consume `oss_eval.py --json` and `oss_compare.py --json`.
-- Add `--format html|csv|sarif` to `oss_compare.py`.
-- Keep implementation standard-library only.
+- Add `--format csv` to `oss_compare.py`.
+- Keep HTML and SARIF out of this slice.
 
 Verification:
 
 ```powershell
 python scripts\oss_compare.py --from-file urls.txt --format csv --output compare.csv
+```
+
+### Stage 12.2: Additional Report Export Formats
+
+Scope:
+- Add `--format html|sarif` to `oss_compare.py` only after CSV is stable.
+- Keep implementation standard-library only.
+
+Verification:
+
+```powershell
+python scripts\oss_compare.py --from-file urls.txt --format html --output compare.html
+python scripts\oss_compare.py --from-file urls.txt --format sarif --output compare.sarif
 ```
 
 ### Packaging Track

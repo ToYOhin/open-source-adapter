@@ -22,6 +22,8 @@ oss_compare.py: 多开源项目并行对比工具。
 """
 
 import argparse
+import csv
+import io
 import json
 import sys
 import time
@@ -227,6 +229,53 @@ def render_comparison_json(comp: ComparisonResult) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
+def render_comparison_csv(comp: ComparisonResult) -> str:
+    ranked = rank_results(comp.results)
+    fieldnames = [
+        "rank",
+        "owner",
+        "repo",
+        "url",
+        "total_score",
+        "grade",
+        "license",
+        "activity",
+        "community",
+        "governance",
+        "risk",
+        "concern_count",
+        "concerns",
+    ]
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=fieldnames, lineterminator="\n")
+    writer.writeheader()
+
+    for rank, result in enumerate(ranked, 1):
+        dim_map = {d.name: d for d in result.dimensions}
+        writer.writerow({
+            "rank": rank,
+            "owner": result.owner,
+            "repo": result.repo,
+            "url": result.url,
+            "total_score": f"{result.total_score:.1f}",
+            "grade": result.grade,
+            "license": _format_dim_score(dim_map, "License"),
+            "activity": _format_dim_score(dim_map, "Activity"),
+            "community": _format_dim_score(dim_map, "Community"),
+            "governance": _format_dim_score(dim_map, "Governance"),
+            "risk": _format_dim_score(dim_map, "Risk"),
+            "concern_count": len(result.concerns),
+            "concerns": " | ".join(result.concerns),
+        })
+
+    return buffer.getvalue()
+
+
+def _format_dim_score(dim_map: dict[str, ScoreDimension], name: str) -> str:
+    dim = dim_map.get(name)
+    return "" if dim is None else f"{dim.score:.1f}"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Compare multiple open-source projects")
     parser.add_argument("urls", nargs="*", help="GitHub repository URLs")
@@ -234,13 +283,18 @@ def main():
     parser.add_argument("--token", help="GitHub personal access token")
     parser.add_argument("--weights", help="Custom weights, e.g. 'Activity:30,Community:15'")
     parser.add_argument("--output", "-o", help="Write output to file")
-    parser.add_argument("--json", action="store_true", help="Output JSON")
+    parser.add_argument("--json", action="store_true", help="Output JSON (alias for --format json)")
+    parser.add_argument("--format", choices=("markdown", "json", "csv"), help="Output format")
     parser.add_argument("--recommend", action="store_true", help="Include recommendation analysis")
     parser.add_argument("--top", type=int, default=3, help="Number of top recommendations")
     parser.add_argument("--verbose", action="store_true", help="Include detailed per-repo breakdown")
     parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only")
     parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from GitHub API")
     args = parser.parse_args()
+
+    if args.json and args.format and args.format != "json":
+        parser.error("--json cannot be combined with --format other than json")
+    output_format = "json" if args.json else (args.format or "markdown")
 
     # Collect URLs
     urls = []
@@ -288,9 +342,13 @@ def main():
     if args.verbose:
         print_api_stats()
 
-    output = render_comparison_json(comp) if args.json else render_comparison_markdown(comp, verbose=args.verbose)
     from oss_common import write_output
-    output = render_comparison_json(comp) if args.json else render_comparison_markdown(comp, verbose=args.verbose)
+    if output_format == "json":
+        output = render_comparison_json(comp)
+    elif output_format == "csv":
+        output = render_comparison_csv(comp)
+    else:
+        output = render_comparison_markdown(comp, verbose=args.verbose)
     write_output(output, args.output)
 
 if __name__ == '__main__':

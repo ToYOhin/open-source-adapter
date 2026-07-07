@@ -4,10 +4,14 @@ Covers:
 - rank_results sorting
 - generate_recommendations boundaries
 - render_comparison_markdown / render_comparison_json output
+- render_comparison_csv output
 - evaluate_repo mock calls
 """
 
+import csv
+import io
 import json
+import sys
 from unittest.mock import patch, MagicMock
 import pytest
 
@@ -18,6 +22,7 @@ from oss_compare import (
     ComparisonResult,
     render_comparison_markdown,
     render_comparison_json,
+    render_comparison_csv,
     evaluate_repo,
 )
 
@@ -275,6 +280,70 @@ class TestRenderComparisonJson:
         dim = data["ranking"][0]["dimensions"][0]
         assert "weighted" in dim
         assert "raw_score" in dim
+
+
+class TestRenderComparisonCsv:
+    """CSV output correctness."""
+
+    def test_csv_header_and_ranking_rows(self):
+        comp = ComparisonResult(
+            results=[
+                _make_result("b", "b", 70.0, _make_dims()),
+                _make_result("a", "a", 90.0, _make_dims(), concerns=["check license"]),
+            ],
+            weights={"License": 15},
+            recommendations=[],
+        )
+        raw = render_comparison_csv(comp)
+        rows = list(csv.DictReader(io.StringIO(raw)))
+
+        assert rows[0]["rank"] == "1"
+        assert rows[0]["owner"] == "a"
+        assert rows[0]["repo"] == "a"
+        assert rows[0]["total_score"] == "90.0"
+        assert rows[0]["grade"] == "A"
+        assert rows[0]["license"] == "80.0"
+        assert rows[0]["concern_count"] == "1"
+        assert rows[0]["concerns"] == "check license"
+        assert rows[1]["owner"] == "b"
+
+    def test_csv_quotes_commas_in_concerns(self):
+        comp = ComparisonResult(
+            results=[_make_result("a", "a", 80.0, _make_dims(), concerns=["risk, review"])],
+            weights={},
+            recommendations=[],
+        )
+        raw = render_comparison_csv(comp)
+        rows = list(csv.DictReader(io.StringIO(raw)))
+        assert rows[0]["concerns"] == "risk, review"
+
+
+class TestCompareMainCsv:
+    """CLI CSV format routing."""
+
+    def test_main_writes_csv_format(self, tmp_path, monkeypatch):
+        output = tmp_path / "compare.csv"
+        result = _make_result("a", "a", 90.0, _make_dims(), concerns=["x"])
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "oss_compare.py",
+                "https://github.com/a/a",
+                "--format",
+                "csv",
+                "--output",
+                str(output),
+            ],
+        )
+        with patch("oss_compare.create_adapter", return_value=MagicMock()), \
+             patch("oss_compare.evaluate_repo", return_value=result):
+            import oss_compare
+            oss_compare.main()
+
+        rows = list(csv.DictReader(io.StringIO(output.read_text(encoding="utf-8"))))
+        assert rows[0]["owner"] == "a"
+        assert rows[0]["total_score"] == "90.0"
 
 
 class TestEvaluateRepoMock:

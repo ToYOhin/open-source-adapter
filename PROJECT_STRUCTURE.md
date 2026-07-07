@@ -6,7 +6,7 @@ Current local verification target:
 
 ```powershell
 python -m pytest tests/ -q
-# 189 passed
+# 192 passed
 ```
 
 ## Directory Overview
@@ -56,7 +56,7 @@ open-source-adapter/
 | `oss_score.py` | 341 |
 | `oss_analyze.py` | 333 |
 | `oss_eval.py` | 333 |
-| `oss_compare.py` | 252 |
+| `oss_compare.py` | 303 |
 | `oss_scoring.py` | 236 |
 | `oss_quickstart.py` | 157 |
 | `oss_cache.py` | 144 |
@@ -70,7 +70,7 @@ open-source-adapter/
 - `oss_scoring.py` owns scoring primitives: `ScoreDimension`, `GRADE_THRESHOLDS`, `calc_grade`, `days_since`, and the five `score_*` functions.
 - `oss_platform.py` owns GitHub/GitLab URL parsing, API access, cache access, token resolution, and offline behavior.
 - `oss_score.py` imports scoring primitives from `oss_scoring.py` and keeps custom-weight/preset scoring.
-- `oss_compare.py` delegates weighted evaluation to `oss_score.evaluate_with_weights()`.
+- `oss_compare.py` delegates weighted evaluation to `oss_score.evaluate_with_weights()` and renders Markdown, JSON, or CSV.
 - `oss_analyze.py` compatibility helpers use platform adapters for README/CHANGELOG fetching.
 
 ## Test Coverage Map
@@ -79,7 +79,7 @@ open-source-adapter/
 |-----------|-------|
 | `test_oss_eval.py` | grade boundaries, scoring behavior, Stage 9 adapter-only guard, Stage 10 scoring-module split |
 | `test_oss_score.py` | weight parsing, presets, JSON re-scoring |
-| `test_oss_compare.py` | ranking, recommendations, rendering, `evaluate_repo` dispatch |
+| `test_oss_compare.py` | ranking, recommendations, Markdown/JSON/CSV rendering, CSV CLI routing, `evaluate_repo` dispatch |
 | `test_oss_analyze.py` | README/CHANGELOG extraction, maintenance status, offline CLI regression |
 | `test_oss_security.py` | GitHub token resolution, encoding-safe security output |
 | `test_oss_platform.py` | URL parsing, GitHub/GitLab adapter routing, GitLab mock responses |

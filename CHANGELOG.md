@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Added
+
+- Documented JSON consumption guidance for `oss_eval.py --json` and `oss_compare.py --json`.
+- Added `oss_compare.py --format csv` for spreadsheet-friendly comparison output.
+
 ## v0.1.0 - 2026-07-03
 
 Initial release candidate for the Open Source Adapter Codex skill and CLI toolkit.

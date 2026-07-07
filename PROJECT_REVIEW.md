@@ -5,7 +5,7 @@
 As of Stage 10 and the v0.1.0 release, the project is a complete local Codex skill and CLI toolkit for evaluating, auditing, analyzing, comparing, and integrating open-source dependencies.
 
 Current verified baseline:
-- Local tests: `189 passed`
+- Local tests: `192 passed`
 - Local Python used for verification: 3.14.2
 - CI target: Python 3.11 / 3.12 / 3.14
 - Release: `v0.1.0`
@@ -42,9 +42,9 @@ Current verified baseline:
 
 ## Remaining Gaps
 
-### 1. Report export formats are still basic
+### 1. Report export formats are still limited
 
-Markdown and JSON paths work. CSV/HTML/SARIF export belongs to Stage 12.
+Markdown, JSON, and CSV paths work. HTML/SARIF export is intentionally deferred until CSV is stable.
 
 ### 2. GitLab scoring remains conservative
 
@@ -56,7 +56,7 @@ This release is intentionally a Codex skill and local script toolkit. Add `pypro
 
 ## Recommended Next Stage
 
-Treat `v0.1.0` as the stable baseline. The next optional feature track is Stage 12.
+Treat `v0.1.0` as the stable baseline. The next optional feature track is Stage 12.2.
 
 ```powershell
 python -m pytest tests/ -q
