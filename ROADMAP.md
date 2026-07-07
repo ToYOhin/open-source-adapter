@@ -18,7 +18,7 @@
 | Stage 10 | Split pure scoring primitives into `scripts/oss_scoring.py` | `0ebb4e9` |
 | Finalization | Added community health files, changelog, release notes, and Dependabot config | `242182d` |
 | v0.1.0 | First GitHub Release | `242182d` |
-| Stage 12.1 | Documented JSON consumption and added `oss_compare.py --format csv` | pending |
+| Stage 12.1 | Documented JSON consumption and added `oss_compare.py --format csv` | `bbc13a2` |
 
 ---
 
@@ -35,7 +35,7 @@
 - [x] Confirm latest GitHub Actions run is green.
 - [x] Create and push tag `v0.1.0`.
 - [x] Create GitHub Release from `RELEASE_NOTES.md`.
-- [ ] Sync to `C:\Users\HP\.codex\skills\open-source-adapter`.
+- [x] Sync to `C:\Users\HP\.codex\skills\open-source-adapter`.
 
 ---
 
@@ -43,7 +43,7 @@
 
 ### Stage 12.1: Prompt JSON Integration and CSV Export
 
-Status: implemented locally.
+Status: completed, pushed, and verified in CI.
 
 Scope:
 - Update `prompts/01-evaluate.md` to explain how to consume `oss_eval.py --json` and `oss_compare.py --json`.
@@ -55,6 +55,8 @@ Verification:
 ```powershell
 python scripts\oss_compare.py --from-file urls.txt --format csv --output compare.csv
 ```
+
+CSV observation: one real GitHub comparison run completed successfully through both `oss_cli.py compare --format csv` and direct `oss_compare.py --format csv`; keep HTML/SARIF deferred until CSV has more usage.
 
 ### Stage 12.2: Additional Report Export Formats
 
