@@ -34,7 +34,7 @@ Help users evaluate, audit, experiment with, integrate, and maintain third-party
 | `oss_eval.py <url>` | Five-dimension evaluation and A-F grade through GitHub/GitLab adapters | `--json`, `--token`, `--output`, `--no-cache`, `--clear-cache`, `--gitlab-url` |
 | `oss_score.py <url>` | Custom weights, presets, batch scoring, re-score from JSON | `--weights`, `--preset`, `--batch`, `--from-eval`, `--no-cache` |
 | `oss_compare.py <urls...>` | Multi-project comparison and recommendation | `--from-file`, `--recommend`, `--json`, `--format csv`, `--no-cache` |
-| `oss_analyze.py <url>` | README/CHANGELOG extraction and maintenance status | `--json`, `--token`, `--no-cache` |
+| `oss_analyze.py <url>` | README/CHANGELOG extraction and maintenance status | `--json`, `--token`, `--output`, `--no-cache` |
 | `oss_security.py github <repo>` | GitHub security posture audit | `--token` |
 | `oss_security.py pypi/npm <pkg>` | CVE lookup | `--version` |
 | `oss_security.py batch-osv <eco> <pkgs...>` | Batch OSV lookup | package names |
@@ -62,7 +62,7 @@ python scripts\oss_cli.py security batch-osv PyPI requests
 python -m pytest tests/ -q
 ```
 
-Current baseline: 194 tests.
+Current baseline: 196 tests.
 
 Coverage includes:
 - grade boundaries and five scoring functions

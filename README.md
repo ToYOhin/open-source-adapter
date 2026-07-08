@@ -78,7 +78,7 @@ Long-term maintenance notes live under `docs/` so the repository root stays focu
 python -m pytest tests/ -q
 ```
 
-Current baseline: 194 tests across Python 3.11, 3.12, and 3.14 in GitHub Actions.
+Current baseline: 196 tests across Python 3.11, 3.12, and 3.14 in GitHub Actions.
 
 Coverage includes scoring boundaries, platform adapters, CLI dispatch, compare JSON/CSV rendering, example fixture validation, cache behavior, README/CHANGELOG extraction, and security report regressions.
 

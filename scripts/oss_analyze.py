@@ -367,6 +367,7 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only")
     parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed progress")
     parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
+    parser.add_argument("--output", "-o", help="Write output to file")
     args = parser.parse_args()
 
     try:
@@ -397,7 +398,8 @@ def main():
         print_api_stats()
 
     output = render_json(result) if args.json else render_markdown(result)
-    print(output)
+    from oss_common import write_output
+    write_output(output, args.output)
 
 
 if __name__ == '__main__':

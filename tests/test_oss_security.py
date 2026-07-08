@@ -43,3 +43,27 @@ def test_batch_osv_report_survives_gbk_stdout(monkeypatch):
     assert "requests" in output
     assert "1 vulns" in output
     assert "CRITICAL/HIGH" in output
+
+
+def test_generate_sbom_pip_reads_project_requirements(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text(
+        "\n".join([
+            "# top-level dependencies",
+            "requests==2.31.0",
+            "idna>=3.6",
+            "httpx[socks]~=0.28.1 ; python_version >= '3.10'",
+            "-r dev-requirements.txt",
+        ]),
+        encoding="utf-8",
+    )
+
+    sbom = oss_security.generate_sbom_pip(str(tmp_path))
+
+    assert sbom["manager"] == "pip"
+    assert sbom["transitive_count"] == 3
+    assert sbom["packages"] == [
+        {"name": "requests", "version": "2.31.0"},
+        {"name": "idna", "version": "3.6"},
+        {"name": "httpx", "version": "0.28.1"},
+    ]

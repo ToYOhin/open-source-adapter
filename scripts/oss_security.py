@@ -316,9 +316,38 @@ def which(cmd: str) -> str | None:
     return None
 
 
+def parse_requirements_file(path: str) -> list[dict[str, str]]:
+    """Parse a small requirements.txt into top-level package records."""
+    packages: list[dict[str, str]] = []
+    if not os.path.exists(path):
+        return packages
+
+    requirement_pattern = re.compile(
+        r"^\s*([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?\s*(?:==|~=|>=|<=|>|<|=)?\s*([^;#\s]+)?"
+    )
+    with open(path, "r", encoding="utf-8") as f:
+        for line in f:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#") or stripped.startswith("-"):
+                continue
+            match = requirement_pattern.match(stripped)
+            if not match:
+                continue
+            name = match.group(1)
+            version = match.group(2) or ""
+            packages.append({"name": name, "version": version})
+    return packages
+
+
 def generate_sbom_pip(project_path: str, use_uv: bool = False) -> dict[str, Any]:
     result: dict[str, Any] = {"manager": "uv" if use_uv else "pip", "packages": [], "transitive_count": 0}
     try:
+        requirements = parse_requirements_file(os.path.join(project_path, "requirements.txt"))
+        if requirements:
+            result["packages"] = requirements
+            result["transitive_count"] = len(requirements)
+            return result
+
         if use_uv and which("uv"):
             cmd = ["uv", "pip", "list", "--format=json"]
             proc = subprocess.run(cmd, cwd=project_path, capture_output=True, text=True, timeout=30)

@@ -10,7 +10,7 @@ Use this file as the durable starting point for future maintenance sessions. It 
 - Visibility: public
 - Default branch: `master`
 - Latest release: `v0.1.1`
-- Local test baseline: `python -m pytest tests/ -q` -> `194 passed`
+- Local test baseline: `python -m pytest tests/ -q` -> `196 passed`
 - Local skill mirror, when used on this machine: `%USERPROFILE%\.codex\skills\open-source-adapter`
 
 ## Source Of Truth

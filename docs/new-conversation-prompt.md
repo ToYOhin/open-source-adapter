@@ -19,7 +19,7 @@ Copy this into a fresh Codex window when continuing long-term maintenance:
 - GitHub repo: https://github.com/ToYOhin/open-source-adapter
 - default branch: master
 - latest release: v0.1.1
-- local tests: python -m pytest tests/ -q -> 194 passed
+- local tests: python -m pytest tests/ -q -> 196 passed
 - local skill mirror, when used: %USERPROFILE%\.codex\skills\open-source-adapter
 
 必须先重新验证，因为这些事实可能已经变化：

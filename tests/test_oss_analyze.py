@@ -231,3 +231,26 @@ class TestAnalyzeCli:
         assert payload["owner"] == "example"
         assert payload["repo"] == "demo"
         assert payload["latest_version"] == "v1.0.0"
+
+    def test_main_writes_output_file(self, tmp_path, monkeypatch, capsys):
+        output = tmp_path / "analysis.json"
+        monkeypatch.setattr(oss_analyze, "create_adapter", lambda *args, **kwargs: FakeAnalyzeAdapter())
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "oss_analyze.py",
+                "https://github.com/example/demo",
+                "--offline",
+                "--json",
+                "--output",
+                str(output),
+            ],
+        )
+
+        oss_analyze.main()
+
+        payload = json.loads(output.read_text(encoding="utf-8"))
+        assert payload["owner"] == "example"
+        assert payload["repo"] == "demo"
+        assert "Saved to:" in capsys.readouterr().err

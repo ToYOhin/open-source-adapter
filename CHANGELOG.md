@@ -15,6 +15,11 @@ All notable changes to this project are documented here.
 
 - Updated maintenance docs for public repository usage and generic local skill paths.
 
+### Fixed
+
+- Added `--output` support to `oss_analyze.py` so README/CHANGELOG analysis can be saved like other CLI commands.
+- Fixed `security sbom --pm pip` to prefer the target project's `requirements.txt` before falling back to the current Python environment.
+
 ## v0.1.1 - 2026-07-07
 
 ### Added
