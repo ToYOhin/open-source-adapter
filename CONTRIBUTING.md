@@ -7,7 +7,8 @@ This project is intentionally small: a Codex skill plus standard-library Python 
 ## Local Setup
 
 ```powershell
-cd H:\codex-output\open-source-adapter-tmp
+git clone https://github.com/ToYOhin/open-source-adapter.git
+cd open-source-adapter
 python -m pytest tests/ -q
 ```
 

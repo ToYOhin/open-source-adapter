@@ -1,20 +1,17 @@
 # Open Source Adapter Maintenance Handoff
 
-Last updated: 2026-07-07
+Last updated: 2026-07-08
 
 Use this file as the durable starting point for future maintenance sessions. It is intentionally operational rather than historical.
 
 ## Current State
 
-- Local repo: `H:\codex-output\open-source-adapter-tmp`
 - GitHub repo: `https://github.com/ToYOhin/open-source-adapter`
-- Visibility: private
+- Visibility: public
 - Default branch: `master`
-- Latest verified commit: `c2fc83c`
 - Latest release: `v0.1.1`
-- Latest verified GitHub Actions run: `28849510997`, success
-- Local test baseline: `python -m pytest tests/ -q` -> `192 passed`
-- Local skill mirror: `C:\Users\HP\.codex\skills\open-source-adapter`
+- Local test baseline: `python -m pytest tests/ -q` -> `194 passed`
+- Local skill mirror, when used on this machine: `%USERPROFILE%\.codex\skills\open-source-adapter`
 
 ## Source Of Truth
 
@@ -24,6 +21,7 @@ Use this file as the durable starting point for future maintenance sessions. It 
 - `scripts/`: CLI implementation.
 - `tests/`: regression suite.
 - `CHANGELOG.md` and `RELEASE_NOTES.md`: release-facing change summaries.
+- `docs/roadmap.md`: public open-source improvement route.
 - `docs/new-conversation-prompt.md`: copy/paste prompt for a fresh Codex window.
 
 Keep internal continuation docs under `docs/`. Do not add `ROADMAP.md`, `NEXT_STAGE_PROMPT.md`, `NEXT_CONVERSATION_PROMPT.md`, `PROJECT_REVIEW.md`, or `PROJECT_STRUCTURE.md` back to the repository root unless the user explicitly wants a root-level planning surface again.
@@ -44,7 +42,6 @@ Keep internal continuation docs under `docs/`. Do not add `ROADMAP.md`, `NEXT_ST
 Run these before claiming a change is complete:
 
 ```powershell
-cd H:\codex-output\open-source-adapter-tmp
 git status --short
 python -m pytest tests/ -q
 gh run list --repo ToYOhin/open-source-adapter --limit 3
@@ -61,7 +58,7 @@ python scripts\oss_cli.py security batch-osv PyPI requests
 For mirror sync:
 
 ```powershell
-cd C:\Users\HP\.codex\skills\open-source-adapter
+cd $env:USERPROFILE\.codex\skills\open-source-adapter
 python -m pytest tests/ -q
 ```
 
@@ -74,7 +71,7 @@ python -m pytest tests/ -q
 5. Update `CHANGELOG.md` and `RELEASE_NOTES.md` if the change is release-worthy.
 6. Create an annotated tag and push it.
 7. Create the GitHub release from the tag.
-8. Sync `C:\Users\HP\.codex\skills\open-source-adapter`.
+8. Sync the local Codex skill mirror if this machine is the source of truth.
 9. Verify the mirror test suite.
 
 Example:
@@ -99,6 +96,8 @@ D. Consider packaging only if the tool should become pip-installable; otherwise 
 
 E. Continue security hardening around OSV, SBOM, and GitHub security signals without broad architecture changes.
 
+F. Follow `docs/roadmap.md` for open-source packaging, report formats, security depth, and governance work.
+
 ## Suggested Skills
 
 - `open-source-adapter`: repository-specific workflow and command map.
@@ -107,4 +106,3 @@ E. Continue security hardening around OSV, SBOM, and GitHub security signals wit
 - `code-review-and-quality`: review risky changes before release.
 - `handoff`: refresh this handoff when a long session ends.
 - `verification-before-completion`: require fresh evidence before completion claims.
-

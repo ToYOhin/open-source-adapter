@@ -69,7 +69,8 @@ Scores and repository metadata can drift; rerun the commands before making an ad
 Long-term maintenance notes live under `docs/` so the repository root stays focused:
 
 - [`docs/maintenance-handoff.md`](docs/maintenance-handoff.md) records the current source-of-truth paths, verification checklist, release flow, and next-task options.
-- [`docs/new-conversation-prompt.md`](docs/new-conversation-prompt.md) is the compact prompt to paste into a fresh Codex window.
+- [`docs/new-conversation-prompt.md`](docs/new-conversation-prompt.md) is a compact prompt for continuing maintenance in a fresh Codex window.
+- [`docs/roadmap.md`](docs/roadmap.md) outlines the open-source improvement path.
 
 ## Quality
 

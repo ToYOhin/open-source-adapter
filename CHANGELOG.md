@@ -9,6 +9,11 @@ All notable changes to this project are documented here.
 - Added long-term maintenance handoff docs under `docs/`.
 - Added a compact new-conversation prompt for future Codex sessions.
 - Added machine-readable `eval` JSON and `compare` CSV examples with validation tests.
+- Added an open-source roadmap under `docs/roadmap.md`.
+
+### Changed
+
+- Updated maintenance docs for public repository usage and generic local skill paths.
 
 ## v0.1.1 - 2026-07-07
 
