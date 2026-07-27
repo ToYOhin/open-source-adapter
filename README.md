@@ -5,8 +5,11 @@ Codex skill and standard-library Python CLI for evaluating whether an open-sourc
 [![OSS Audit](https://github.com/ToYOhin/open-source-adapter/actions/workflows/oss-audit.yml/badge.svg?branch=master)](https://github.com/ToYOhin/open-source-adapter/actions/workflows/oss-audit.yml)
 [![Release](https://img.shields.io/github/v/release/ToYOhin/open-source-adapter?sort=semver)](https://github.com/ToYOhin/open-source-adapter/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![简体中文说明](https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-%E8%AF%B4%E6%98%8E-E34F26?style=for-the-badge)](read.md#简体中文)
 
-Bilingual guide: [`read.md`](read.md)
+**简体中文用户：** [查看中文说明](read.md#简体中文)
+
+English: [Read the English guide](read.md#english)
 
 ## Why Use It
 
@@ -68,7 +71,8 @@ Scores and repository metadata can drift; rerun the commands before making an ad
 
 ## Documentation
 
-- [Bilingual guide](read.md)
+- [简体中文说明](read.md#简体中文)
+- [English guide](read.md#english)
 - [Public roadmap](docs/roadmap.md)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
