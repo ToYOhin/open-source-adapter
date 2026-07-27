@@ -6,14 +6,17 @@ All notable changes to this project are documented here.
 
 ### Added
 
-- Added long-term maintenance handoff docs under `docs/`.
-- Added a compact new-conversation prompt for future Codex sessions.
 - Added machine-readable `eval` JSON and `compare` CSV examples with validation tests.
 - Added an open-source roadmap under `docs/roadmap.md`.
+- Added a Chinese usage guide in `read.md`.
 
 ### Changed
 
-- Updated maintenance docs for public repository usage and generic local skill paths.
+- Clarified public documentation and local-skill installation guidance.
+
+### Removed
+
+- Removed superseded maintenance documentation from the public repository.
 
 ### Fixed
 
@@ -35,7 +38,7 @@ All notable changes to this project are documented here.
 
 ### Removed
 
-- Removed internal handoff, roadmap, project review, and structure Markdown files from the repository root to keep the GitHub file list focused.
+- Removed non-user-facing planning material from the repository root to keep the GitHub file list focused.
 
 ## v0.1.0 - 2026-07-03
 
@@ -61,7 +64,7 @@ Initial release candidate for the Open Source Adapter Codex skill and CLI toolki
 - Split pure scoring primitives into `scripts/oss_scoring.py`.
 - Routed evaluation data fetching through `oss_platform` adapters.
 - Preserved compatibility imports from `oss_eval.py`.
-- Updated project handoff and roadmap documents for final release flow.
+- Updated public documentation for the initial release flow.
 
 ### Fixed
 

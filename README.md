@@ -6,6 +6,8 @@ Codex skill and standard-library Python CLI for evaluating whether an open-sourc
 [![Release](https://img.shields.io/github/v/release/ToYOhin/open-source-adapter?sort=semver)](https://github.com/ToYOhin/open-source-adapter/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+中文说明 / Chinese guide: [`read.md`](read.md)
+
 ## Why Use It
 
 Open Source Adapter gives Codex a repeatable adoption workflow before a third-party library enters your codebase:
@@ -64,13 +66,12 @@ Machine-readable sample outputs:
 
 Scores and repository metadata can drift; rerun the commands before making an adoption decision.
 
-## Maintainer Handoff
+## Documentation
 
-Long-term maintenance notes live under `docs/` so the repository root stays focused:
-
-- [`docs/maintenance-handoff.md`](docs/maintenance-handoff.md) records the current source-of-truth paths, verification checklist, release flow, and next-task options.
-- [`docs/new-conversation-prompt.md`](docs/new-conversation-prompt.md) is a compact prompt for continuing maintenance in a fresh Codex window.
-- [`docs/roadmap.md`](docs/roadmap.md) outlines the open-source improvement path.
+- [Chinese guide](read.md)
+- [Public roadmap](docs/roadmap.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## Quality
 
@@ -85,7 +86,11 @@ Coverage includes scoring boundaries, platform adapters, CLI dispatch, compare J
 ## Install As A Local Skill
 
 ```powershell
-xcopy /E /I open-source-adapter %USERPROFILE%\.codex\skills\open-source-adapter
+git clone https://github.com/ToYOhin/open-source-adapter.git
+cd open-source-adapter
+$destination = "$env:USERPROFILE\.codex\skills\open-source-adapter"
+New-Item -ItemType Directory -Force $destination
+Copy-Item -Recurse -Force .\* $destination
 ```
 
 On macOS or Linux:

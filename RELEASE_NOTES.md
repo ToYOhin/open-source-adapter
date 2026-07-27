@@ -7,7 +7,7 @@
 - Added CSV output for multi-repository comparison with `oss_compare.py --format csv`.
 - Documented how downstream agents and scripts should consume `oss_eval.py --json` and `oss_compare.py --json`.
 - Refreshed the GitHub README with a shorter project pitch, badges, clearer commands, and current test/release status.
-- Removed internal handoff, roadmap, project review, and project structure Markdown files from the repository root.
+- Kept the repository root focused on user-facing documentation and tools.
 - Kept HTML and SARIF report exports deferred until CSV output has more usage.
 
 ## Quality Bar

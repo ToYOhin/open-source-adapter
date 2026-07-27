@@ -1,6 +1,6 @@
 # Open Source Adapter Roadmap
 
-This roadmap keeps the project useful as a local Codex skill while making it easier for outside users to install, verify, and contribute.
+This public roadmap describes how Open Source Adapter can become easier to use, verify, and contribute to.
 
 ## Project Principles
 
@@ -16,13 +16,12 @@ Status: mostly complete.
 
 - MIT license, README, changelog, release notes, security policy, contributing guide, and code of conduct are present.
 - GitHub Actions runs tests across Python 3.11, 3.12, and 3.14.
-- Issue templates, pull request template, Dependabot, examples, and maintenance docs are present.
-- Repository visibility is public after the pre-publication audit passes.
+- Issue templates, pull request template, Dependabot, and examples are present.
+- The repository is public and ready for outside use.
 
 Next refinements:
 
 - Keep the public README focused on quick adoption.
-- Keep internal continuation notes under `docs/`, not in the repository root.
 - Periodically scan for committed secrets, cache files, and machine-local paths before releases.
 
 ## Phase 2: Installation And Packaging
@@ -80,7 +79,7 @@ Goal: make outside contribution and maintenance predictable.
 - Keep CI green before tagging.
 - Use small pull requests or commits with scoped messages.
 - Review community health and repository settings before each release.
-- Sync the local Codex skill mirror after repo changes when this machine is the source of truth.
+- Keep installation instructions and release notes accurate for local-skill users.
 
 ## Near-Term Backlog
 

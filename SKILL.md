@@ -66,8 +66,8 @@ Current baseline: 196 tests.
 
 Coverage includes:
 - grade boundaries and five scoring functions
-- Stage 9 adapter-only guard tests for `oss_eval.py`
-- Stage 10 scoring-module split guard tests
+- adapter-only guard tests for `oss_eval.py`
+- scoring-module split guard tests
 - compare JSON/CSV rendering and CSV CLI routing
 - example JSON/CSV fixture validation
 - scoring presets and JSON re-scoring
