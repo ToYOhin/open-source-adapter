@@ -13,6 +13,7 @@ All notable changes to this project are documented here.
 ### Changed
 
 - Clarified public documentation and local-skill installation guidance.
+- Reworked `read.md` into separate English and Simplified Chinese public guides.
 
 ### Removed
 
