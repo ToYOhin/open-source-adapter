@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+### Reliable evidence and focused skill workflows
+
+- Added compact JSON stdout for `eval/score --summary`, with full JSON retained by `--output`; added `--quiet` for eval, score, compare, and analyze.
+- OSV single and batch queries now emit optional JSON status, preserve partial findings, follow pagination, and return a nonzero status on incomplete evidence. Batch packages accept `name@version`.
+- **Python helper compatibility:** `query_osv_single` and `query_osv_batch` now return structured result objects instead of bare vulnerability collections. See `docs/output-contract.md`.
+- Fixed GitLab raw-file offline/cache behavior, expired-cache reads, explicit refs, default-branch and CI detection, null licenses, and ignored comparison weights.
+- Incomplete score/compare batches retain failed URLs in reports and exit nonzero. Incomplete score batch JSON uses an error envelope; complete batch JSON retains its legacy list format.
+- Stopped pip experiments on virtual-environment failure; protected generated files with explicit `--force`, corrected Go package structure and Rust rendering.
+- Isolated test caches and denied unmocked network calls. Separated deterministic CI gates from opt-in live API smoke checks.
+- Simplified skill workflows, corrected interface metadata, and documented architecture, flowcharts, related tools, GPT analysis, and output contracts.
+
 ### Added
 
 - Added machine-readable `eval` JSON and `compare` CSV examples with validation tests.

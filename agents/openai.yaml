@@ -1,3 +1,4 @@
-﻿display_name: Open Source Adapter
-short_description: Evaluate, integrate, adapt, and maintain open-source projects in your codebase with security auditing, SBOM generation, adapter scaffolding, and long-term maintenance strategies.
-default_prompt: Evaluate and integrate an open-source project into my codebase. Start with a 5-minute assessment using oss_eval.py (license, activity, stars, issues, security governance checks), then run oss_security.py for CVE scanning and SBOM analysis. After that, use oss_quickstart.py to verify the package in a temp directory, choose the right integration method, generate an adapter layer with oss_integrate.py, and verify with tests. Finally, record the adoption decision in a TECH_DEBT.md entry.
+interface:
+  display_name: "Open Source Adapter"
+  short_description: "Assess open-source dependencies with focused evidence"
+  default_prompt: "Use $open-source-adapter to handle this dependency decision or integration with the relevant workflow, concise evidence, and proportionate verification."

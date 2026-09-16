@@ -43,6 +43,7 @@ def which(cmd: str) -> str | None:
 def run(cmd: list[str] | None, cwd: str, check: bool = True, timeout: int = 60):
     if cmd is None:
         return None
+    cmd = list(cmd)
     # Resolve executable path for Windows
     exe = which(cmd[0])
     if exe:
@@ -100,11 +101,16 @@ def main():
     parser.add_argument("pm", choices=list(PM_CONFIG.keys()), help="Package manager")
     parser.add_argument("package", help="Package name")
     parser.add_argument("--import-test", help="One-liner to run after install for smoke test")
-    parser.add_argument("--no-venv", action="store_true", help="Skip venv creation (pip only)")
+    parser.add_argument("--no-venv", action="store_true", help="Install into the current Python environment (pip only; changes persist)")
     parser.add_argument("--timeout", type=int, default=60, help="Timeout per command in seconds (default: 60)")
     args = parser.parse_args()
+    if args.timeout <= 0:
+        parser.error("--timeout must be greater than zero")
+    if args.no_venv and args.pm != "pip":
+        parser.error("--no-venv is supported only with pip")
 
-    cfg = PM_CONFIG[args.pm]
+    # Per-run commands must not leak a previous temporary environment into a later run.
+    cfg = PM_CONFIG[args.pm].copy()
     exe_name = cfg["exe"]
     exe_path = which(exe_name)
     if exe_path is None:
@@ -119,17 +125,20 @@ def main():
         # Init step
         if args.pm == "pip":
             if not args.no_venv:
-                try:
-                    run([sys.executable, "-m", "venv", ".venv"], tmpdir, timeout=args.timeout)
-                    pip_path = os.path.join(tmpdir, ".venv", "Scripts", "pip.exe") if sys.platform == "win32" else os.path.join(tmpdir, ".venv", "bin", "pip")
-                    python_path = os.path.join(tmpdir, ".venv", "Scripts", "python.exe") if sys.platform == "win32" else os.path.join(tmpdir, ".venv", "bin", "python")
-                    if os.path.exists(pip_path):
-                        cfg["install"] = lambda pkg: [pip_path, "install", pkg]
-                        cfg["run"] = lambda cmd: [python_path, "-c", cmd]
-                    else:
-                        print("[WARN] venv creation may have failed, falling back to system pip")
-                except subprocess.TimeoutExpired:
-                    print("[WARN] venv creation timed out, falling back to system pip")
+                run([sys.executable, "-m", "venv", ".venv"], tmpdir, timeout=args.timeout)
+                python_path = os.path.join(tmpdir, ".venv", "Scripts", "python.exe") if sys.platform == "win32" else os.path.join(tmpdir, ".venv", "bin", "python")
+                if not os.path.isfile(python_path):
+                    raise RuntimeError("venv creation did not produce a Python interpreter; installation stopped")
+                # Check pip through the isolated interpreter. Never fall back to the host.
+                run([python_path, "-m", "pip", "--version"], tmpdir, timeout=args.timeout)
+                cfg["install"] = lambda pkg: [python_path, "-m", "pip", "install", pkg]
+                cfg["run"] = lambda cmd: [python_path, "-c", cmd]
+            else:
+                print(
+                    f"[WARN] --no-venv: installing into the current Python environment ({sys.executable}); "
+                    "changes persist outside the temporary directory.",
+                    file=sys.stderr,
+                )
         elif args.pm == "uv":
             run(cfg["init"], tmpdir, timeout=args.timeout)
         elif args.pm == "cargo":
@@ -161,14 +170,19 @@ def main():
             print("Cargo check OK")
 
         elapsed = time.time() - start_time
-        print(f"\nSuccess in {elapsed:.1f}s. Temp dir kept for inspection: {tmpdir}")
+        print(f"\nSuccess in {elapsed:.1f}s.")
     except subprocess.TimeoutExpired:
-        shutil.rmtree(tmpdir, ignore_errors=True)
         print(f"\nFailed: operation timed out after {args.timeout}s", file=sys.stderr)
         sys.exit(1)
-    except Exception:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise
+    except subprocess.CalledProcessError as exc:
+        print(f"\nFailed: command exited with status {exc.returncode}\n{exc.stderr or exc.stdout or ''}", file=sys.stderr)
+        sys.exit(1)
+    except (OSError, RuntimeError) as exc:
+        print(f"\nFailed: {exc}", file=sys.stderr)
+        sys.exit(1)
+    finally:
+        # Keep failed environments too: this preserves diagnostics without recursive cleanup.
+        print(f"Temp dir retained for inspection: {tmpdir}")
 
 
 if __name__ == '__main__':

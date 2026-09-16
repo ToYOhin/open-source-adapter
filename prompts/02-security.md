@@ -1,56 +1,28 @@
-# 安全审计
+# Security evidence
 
-## 核心原则
-- **引入前必做**：不经安全审计直接引入生产环境是禁止的。
-- **多层检查**：已知 CVE、GitHub 安全 posture、SBOM 依赖深度。
+Scope the check to the selected package version, repository, or project lockfile. Read only the relevant lane.
 
-## 脚本用法
+## Known vulnerabilities
 
-### CVE 漏洞扫描（OSV 数据库）
-
-```bash
-# 单个包
-python scripts/oss_security.py pypi requests --version 2.31.0
-python scripts/oss_security.py npm lodash
-
-# 批量查询（自动 polite delay）
-python scripts/oss_security.py batch-osv pypi requests urllib3 certifi flask
+```powershell
+python -B $cli security pypi $package --version $version --json
+python -B $cli security npm $package --version $version --json
+python -B $cli security batch-osv PyPI 'requests@2.31.0' 'idna@3.10' --json
 ```
 
-返回：已知 CVE 列表及严重程度（CRITICAL / HIGH / MEDIUM / LOW）。
+Use the actual locked versions; sample versions above are illustrative. Batch entries accept `name@version`, including npm scoped names. An unversioned query does not establish whether a locked version is affected.
 
-### GitHub 仓库安全 posture
+Inspect `status` before `vulnerabilities`: single results are `ok` or `error`; batches can also be `partial`. Failed or incomplete lookups exit 1 and preserve any records already obtained. `null` means no valid vulnerability response; an error with an array is only partial evidence. Exit 0 means the query completed, not that the package has no vulnerabilities. Preserve identifiers, affected versions, and applicable fixes.
 
-```bash
-python scripts/oss_security.py github axios/axios --token ghp_xxx
+## Repository and dependencies
+
+```powershell
+python $cli security github $ownerRepo
+python $cli security sbom $projectPath --pm npm
 ```
 
-检查项：
-- SECURITY.md 是否存在
-- CI 工作流、SAST（CodeQL/Semgrep/Snyk）
-- Branch Protection、PR Review 要求
-- Dependabot / Renovate 配置
-- 签名提交比例
-- Release 签名、贡献者数量、二进制产物
+Use `sbom --help` for other managers. This is a minimal inventory: Python requirements parsing omits transitive resolution and may fall back to the active environment. Confirm which project/environment was measured; do not claim a complete SBOM.
 
-### SBOM 与依赖深度
+Repository checks use metadata heuristics. Distinguish inaccessible settings from absent controls. Use existing credential configuration without printing secrets.
 
-```bash
-python scripts/oss_security.py sbom . --pm npm
-python scripts/oss_security.py sbom . --pm pnpm
-python scripts/oss_security.py sbom . --pm pip
-python scripts/oss_security.py sbom . --pm uv
-python scripts/oss_security.py sbom . --pm cargo
-```
-
-生成最小软件物料清单，统计传递依赖数量。超过 50 个传递依赖时提醒供应链攻击面。
-
-## 安全红线
-
-| 情况 | 处置 |
-|------|------|
-| 已知高危 CVE 未修复 | 禁止引入，除非有官方补丁或明确缓解措施 |
-| Release 包含未签名二进制 | 生产环境谨慎，优先从源码构建 |
-| 无 SECURITY.md | 发现漏洞时无披露渠道，风险自担 |
-| 单贡献者 | bus factor 高，评估内部维护能力 |
-| 传递依赖 > 50 | 供应链攻击面大，需额外审查 |
+Report relevant findings, source/version/date, and coverage gaps. A source outage or missing SECURITY.md is not evidence that a package is vulnerable or safe.

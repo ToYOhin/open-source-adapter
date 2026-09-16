@@ -32,6 +32,16 @@ python scripts\oss_cli.py compare https://github.com/axios/axios https://github.
 python scripts\oss_cli.py security batch-osv PyPI requests
 ```
 
+For a concise decision with full evidence saved:
+
+```powershell
+python scripts\oss_cli.py eval https://github.com/axios/axios --summary --output eval.json
+python scripts\oss_cli.py score --from-eval eval.json --preset enterprise --summary
+python scripts\oss_cli.py security pypi requests --version 2.31.0 --json
+```
+
+Use `--quiet --output report.json` with `--json` to save eval/score/analyze reports without printing them. Compare also supports `--quiet`. Diagnostics remain on stderr. Always inspect exit status; incomplete queries are not clean results. Sample versions illustrate syntax, not adoption recommendations. See the [output contract](docs/output-contract.md).
+
 ## Capabilities
 
 | Command | Purpose |
@@ -74,6 +84,9 @@ Scores and repository metadata can drift; rerun the commands before making an ad
 - [简体中文说明](read.md#简体中文)
 - [English guide](read.md#english)
 - [Public roadmap](docs/roadmap.md)
+- [Project structure and flowcharts](docs/architecture.md)
+- [Related tools and GPT analysis methods](docs/comparison.md)
+- [Machine output and failure contract](docs/output-contract.md)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 
@@ -83,7 +96,7 @@ Scores and repository metadata can drift; rerun the commands before making an ad
 python -m pytest tests/ -q
 ```
 
-Current baseline: 196 tests across Python 3.11, 3.12, and 3.14 in GitHub Actions.
+GitHub Actions tests Python 3.11, 3.12, and 3.14. Tests isolate their disk cache and block unmocked network calls. Run the command above for the current count.
 
 Coverage includes scoring boundaries, platform adapters, CLI dispatch, compare JSON/CSV rendering, example fixture validation, cache behavior, README/CHANGELOG extraction, and security report regressions.
 

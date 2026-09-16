@@ -1,4 +1,15 @@
-# Open Source Adapter v0.1.1
+# Unreleased: reliable analysis and focused workflows
+
+This work is available from the development branch; no new release or tag is implied.
+
+- Preserve full reports while printing compact summaries, or save quietly.
+- Treat unavailable OSV evidence as an error; retain partial results and versioned batch identity.
+- Make offline repository reads respect cache boundaries and protect installation/template operations.
+- Include source-backed architecture and comparison documents under `docs/`.
+
+Migration: consumers of OSV Python helpers must read `status` before `vulnerabilities`; incomplete score batch JSON returns a `status/results/errors` envelope rather than a success list. Successful score batch JSON and existing text command entrypoints remain supported. Generated files require `--force` to overwrite; Go `--package` must be a package identifier. See [output contracts](docs/output-contract.md).
+
+# Open Source Adapter v0.1.1 (historical)
 
 `v0.1.1` is a repository polish release for Open Source Adapter after the initial `v0.1.0` baseline.
 

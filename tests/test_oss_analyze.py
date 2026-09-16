@@ -166,7 +166,8 @@ class TestDetermineMaintenanceStatus:
     def test_active(self):
         status, action = determine_maintenance_status(7, "2024-06-01", False)
         assert status == "active"
-        assert "Safe to adopt" in action
+        assert "recent activity" in action
+        assert "Safe to adopt" not in action
 
     def test_slowing(self):
         status, action = determine_maintenance_status(60, "2024-04-01", False)

@@ -55,6 +55,7 @@ class EvalResult:
     raw_data: dict[str, Any] = field(default_factory=dict)
     concerns: list[str] = field(default_factory=list)
     recommendations: list[str] = field(default_factory=list)
+    evidence: dict[str, Any] = field(default_factory=dict)
 
 
 # ── Main evaluation ──────────────────────────────────────────────────────────
@@ -88,7 +89,7 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
     security_md = adapter.fetch_file("SECURITY.md")
     has_security_policy = security_md is not None
 
-    workflows = adapter.fetch_directory(".github/workflows")
+    workflows = adapter.fetch_workflows()
     has_ci = workflows is not None and isinstance(workflows, list) and len(workflows) > 0
 
     has_sast = False
@@ -149,7 +150,7 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
         binary_assets = [a["name"] for a in assets if a["name"].lower().endswith(binary_exts)]
 
     # Build dimensions
-    license_spdx = info.get("license", {}).get("spdx_id", "NOASSERTION")
+    license_spdx = (info.get("license") or {}).get("spdx_id") or "NOASSERTION"
     archived = info.get("archived", False)
     size_kb = info.get("size", 0)
 
@@ -227,8 +228,8 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
         recs.append("Evaluate fork-ability and internal maintenance capability")
 
     if not has_security_policy:
-        concerns.append("No SECURITY.md. If you find a vulnerability, there is no documented disclosure process.")
-        recs.append("Consider sending a security inquiry to maintainers before adoption")
+        concerns.append("SECURITY.md was not detected; the file or metadata may be unavailable.")
+        recs.append("Check the project's published security disclosure channel if needed")
 
     if binary_assets:
         concerns.append(f"Release contains binary artifacts: {', '.join(binary_assets)}. Verify provenance if used in production.")
@@ -248,6 +249,12 @@ def evaluate(owner: str, repo: str, url: str, token: str | None, use_cache: bool
 
     result.concerns = concerns
     result.recommendations = recs
+    result.evidence = {
+        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        "offline": bool(getattr(adapter, "offline", offline)),
+        "cache_enabled": bool(getattr(adapter, "use_cache", use_cache)),
+        "method": "repository metadata heuristics; not a vulnerability scan",
+    }
     return result
 
 
@@ -310,12 +317,9 @@ def render_markdown(result: EvalResult) -> str:
         lines.append("")
 
     lines.extend([
-        "## Next Steps",
+        "## Optional Follow-up",
         "",
-        "- [ ] Run `oss_security.py` for CVE and SBOM analysis",
-        "- [ ] Run `oss_quickstart.py` for a local smoke test",
-        "- [ ] Generate adapter layer with `oss_integrate.py`",
-        "- [ ] Record decision in `ADOPTED_LIBS.md` or `TECH_DEBT.md`",
+        "Choose only the check needed for the requested decision; a health score is not a security verdict.",
         "",
     ])
 
@@ -342,8 +346,17 @@ def render_json(result: EvalResult) -> str:
         "raw_data": result.raw_data,
         "concerns": result.concerns,
         "recommendations": result.recommendations,
+        "evidence": result.evidence,
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+def render_summary(result: EvalResult) -> str:
+    """Keep decisive warnings while omitting raw metadata and dimension details."""
+    payload = {"url": result.url, "total_score": round(result.total_score, 1),
+               "grade": result.grade, "concerns": result.concerns,
+               "recommendations": result.recommendations, "evidence": result.evidence}
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────
@@ -351,9 +364,10 @@ def render_json(result: EvalResult) -> str:
 def main():
     parser = argparse.ArgumentParser(description="Evaluate an open-source project (v2, GitHub + GitLab)")
     parser.add_argument("url", help="Repository URL (GitHub or GitLab)")
-    from oss_common import add_common_args
+    from oss_common import add_common_args, validate_output_args
     add_common_args(parser)
     args = parser.parse_args()
+    validate_output_args(parser, args)
 
     from oss_cache import clear as cache_clear
     if args.clear_cache:
@@ -389,8 +403,9 @@ def main():
         print_api_stats()
 
     from oss_common import write_output
-    output = render_json(result) if args.json else render_markdown(result)
-    write_output(output, args.output)
+    output = render_json(result) if args.json or args.summary else render_markdown(result)
+    write_output(output, args.output, quiet=args.quiet,
+                 stdout_text=render_summary(result) if args.summary else None)
 
 
 if __name__ == '__main__':

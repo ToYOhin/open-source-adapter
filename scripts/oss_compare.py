@@ -27,7 +27,7 @@ import io
 import json
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 # Reuse oss_eval v2 scoring logic
@@ -40,12 +40,13 @@ class ComparisonResult:
     results: list[EvalResult]
     weights: dict[str, int]
     recommendations: list[dict[str, Any]]
+    errors: list[dict[str, str]] = field(default_factory=list)
 
 
-def evaluate_repo(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True, offline: bool = False, adapter=None) -> EvalResult:
+def evaluate_repo(owner: str, repo: str, url: str, token: str | None, use_cache: bool = True, offline: bool = False, adapter=None, weights=None) -> EvalResult:
     """Full evaluation (simplified inline to avoid circular import issues with oss_score)."""
     from oss_score import evaluate_with_weights, DEFAULT_WEIGHTS
-    return evaluate_with_weights(owner, repo, url, token, DEFAULT_WEIGHTS, use_cache=use_cache, offline=offline, adapter=adapter)
+    return evaluate_with_weights(owner, repo, url, token, DEFAULT_WEIGHTS if weights is None else weights, use_cache=use_cache, offline=offline, adapter=adapter)
 
 
 def rank_results(results: list[EvalResult]) -> list[EvalResult]:
@@ -143,6 +144,11 @@ def render_comparison_markdown(comp: ComparisonResult, verbose: bool = False) ->
         ]
         lines.append("| " + " | ".join(cols) + " |")
 
+    if comp.errors:
+        lines.extend(["", "## Unavailable repositories", ""])
+        lines.extend(f"- {entry['url']}: {entry['error']}" for entry in comp.errors)
+    if not ranked:
+        return "\n".join(lines)
     lines.extend(["", "## Recommendations", ""])
     for rec in comp.recommendations:
         icon = {
@@ -201,6 +207,8 @@ def render_comparison_markdown(comp: ComparisonResult, verbose: bool = False) ->
 
 def render_comparison_json(comp: ComparisonResult) -> str:
     payload = {
+        "status": "error" if not comp.results and comp.errors else "partial" if comp.errors else "ok",
+        "errors": comp.errors,
         "weights": comp.weights,
         "count": len(comp.results),
         "ranking": [
@@ -268,6 +276,9 @@ def render_comparison_csv(comp: ComparisonResult) -> str:
             "concerns": " | ".join(result.concerns),
         })
 
+    for entry in comp.errors:
+        writer.writerow({"url": entry["url"], "grade": "UNKNOWN", "concern_count": 1,
+                         "concerns": entry["error"]})
     return buffer.getvalue()
 
 
@@ -282,7 +293,8 @@ def main():
     parser.add_argument("--from-file", help="File with one URL per line")
     parser.add_argument("--token", help="GitHub personal access token")
     parser.add_argument("--weights", help="Custom weights, e.g. 'Activity:30,Community:15'")
-    parser.add_argument("--output", "-o", help="Write output to file")
+    from oss_common import add_output_args, validate_output_args
+    add_output_args(parser)
     parser.add_argument("--json", action="store_true", help="Output JSON (alias for --format json)")
     parser.add_argument("--format", choices=("markdown", "json", "csv"), help="Output format")
     parser.add_argument("--recommend", action="store_true", help="Include recommendation analysis")
@@ -291,6 +303,7 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only")
     parser.add_argument("--no-cache", action="store_true", help="Skip local cache and always fetch from GitHub API")
     args = parser.parse_args()
+    validate_output_args(parser, args)
 
     if args.json and args.format and args.format != "json":
         parser.error("--json cannot be combined with --format other than json")
@@ -313,6 +326,7 @@ def main():
 
     # Evaluate all
     results = []
+    errors = []
     if args.verbose:
         reset_api_stats()
 
@@ -322,22 +336,22 @@ def main():
             print(f"Evaluating {owner}/{repo} ...", file=sys.stderr)
             token = resolve_token(platform, args.token)
             adapter = create_adapter(url, token, use_cache=not args.no_cache, offline=args.offline)
-            result = evaluate_repo(owner, repo, url, token, use_cache=not args.no_cache, offline=args.offline, adapter=adapter)
+            result = evaluate_repo(owner, repo, url, token, use_cache=not args.no_cache, offline=args.offline, adapter=adapter, weights=weights)
             results.append(result)
             time.sleep(0.5)
         except Exception as e:
+            errors.append({"url": url, "error": str(e)})
             print(f"[ERROR] {url}: {e}", file=sys.stderr)
 
     if not results:
         print("No projects could be evaluated.", file=sys.stderr)
-        sys.exit(1)
 
     # Generate recommendations
     recs = []
     if args.recommend:
         recs = generate_recommendations(results, top_n=args.top)
 
-    comp = ComparisonResult(results=results, weights=weights, recommendations=recs)
+    comp = ComparisonResult(results=results, weights=weights, recommendations=recs, errors=errors)
 
     if args.verbose:
         print_api_stats()
@@ -349,7 +363,11 @@ def main():
         output = render_comparison_csv(comp)
     else:
         output = render_comparison_markdown(comp, verbose=args.verbose)
-    write_output(output, args.output)
+    if errors and output_format == "markdown":
+        output = "Incomplete comparison: some repositories could not be evaluated.\n\n" + output
+    write_output(output, args.output, quiet=args.quiet)
+    if errors:
+        sys.exit(1)
 
 if __name__ == '__main__':
     import oss_cli

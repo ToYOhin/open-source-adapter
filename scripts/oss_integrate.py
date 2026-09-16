@@ -11,9 +11,9 @@ oss_integrate.py: 自动生成开源库适配层模板。
 """
 
 import argparse
-import os
 import re
 import sys
+from pathlib import Path
 
 
 TEMPLATES = {
@@ -305,11 +305,17 @@ def test_custom_config():
     },
     "go": {
         "ext": "go",
-        "interface": '''package {packageName}
+        "preamble": '''package {packageName}
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+)
 
-type {AdapterName}Config struct {{
+''',
+        "interface": '''type {AdapterName}Config struct {{
 	BaseURL string
 	Timeout int
 	Headers map[string]string
@@ -336,17 +342,7 @@ type {AdapterName} interface {{
 	Post(ctx context.Context, url string, body any) (*{AdapterName}Response, error)
 }}
 ''',
-        "impl": '''package {packageName}
-
-import (
-	"context"
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"time"
-)
-
-type {AdapterName}Impl struct {{
+        "impl": '''type {AdapterName}Impl struct {{
 	client  *http.Client
 	config  {AdapterName}Config
 }}
@@ -446,7 +442,7 @@ pub trait {AdapterName} {{
 }}
 ''',
         "impl": '''use std::collections::HashMap;
-use crate::{{AdapterName}, {AdapterName}Config, {AdapterName}Error, {AdapterName}Response}};
+use crate::{{{AdapterName}, {AdapterName}Config, {AdapterName}Error, {AdapterName}Response}};
 
 pub struct {AdapterName}Impl {{
     config: {AdapterName}Config,
@@ -505,6 +501,13 @@ def generate_adapter(language: str, package: str, adapter_name: str) -> dict[str
     tmpl = TEMPLATES.get(language)
     if not tmpl:
         raise ValueError(f"Unsupported language: {language}. Supported: {list(TEMPLATES.keys())}")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*", adapter_name):
+        raise ValueError("adapter-name must start with a letter and contain only letters, digits, single hyphens or underscores")
+    if adapter_name.casefold() in {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}:
+        raise ValueError("adapter-name cannot be a reserved Windows filename")
+    go_keywords = set("break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var".split())
+    if language == "go" and (not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", package) or package == "_" or package in go_keywords):
+        raise ValueError("Go --package must be a local package identifier, not a keyword or module import path")
 
     pascal = to_pascal_case(adapter_name)
     snake = to_snake_case(adapter_name)
@@ -522,7 +525,7 @@ def generate_adapter(language: str, package: str, adapter_name: str) -> dict[str
         return t.format(**ctx)
 
     return {
-        f"{file_name}.{ext}": render(tmpl["interface"]) + "\n" + render(tmpl["impl"]),
+        f"{file_name}.{ext}": render(tmpl.get("preamble", "")) + render(tmpl["interface"]) + "\n" + render(tmpl["impl"]),
         f"{file_name}_test.{ext}": render(tmpl["test"]),
     }
 
@@ -534,18 +537,35 @@ def main():
     parser.add_argument("--package", required=True, help="Open-source package name to wrap")
     parser.add_argument("--adapter-name", required=True, help="Name for the adapter (kebab-case recommended)")
     parser.add_argument("--out-dir", default="src/adapters", help="Output directory relative to project root")
+    parser.add_argument("--force", action="store_true", help="Replace existing generated files (never follow file symlinks)")
     args = parser.parse_args()
 
-    out_dir = os.path.join(args.project, args.out_dir)
-    os.makedirs(out_dir, exist_ok=True)
+    try:
+        files = generate_adapter(args.language, args.package, args.adapter_name)
+        project = Path(args.project).resolve(strict=True)
+        if not project.is_dir():
+            raise ValueError("--project must be an existing directory")
+        if Path(args.out_dir).is_absolute():
+            raise ValueError("--out-dir must be relative to the project root")
+        out_dir = (project / args.out_dir).resolve()
+        if not out_dir.is_relative_to(project):
+            raise ValueError("--out-dir must stay inside the project root")
 
-    files = generate_adapter(args.language, args.package, args.adapter_name)
+        # Preflight every destination before creating any file, including symlink targets.
+        destinations = [(out_dir / filename, content) for filename, content in files.items()]
+        for filepath, _ in destinations:
+            if filepath.is_symlink() or not filepath.resolve().is_relative_to(project):
+                raise ValueError(f"Refusing unsafe output path: {filepath}")
+            if filepath.exists() and (not args.force or not filepath.is_file()):
+                raise ValueError(f"Output already exists: {filepath}; use --force to replace a regular file")
 
-    for filename, content in files.items():
-        filepath = os.path.join(out_dir, filename)
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write(content)
-        print(f"Generated: {filepath}")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for filepath, content in destinations:
+            with filepath.open("w" if args.force else "x", encoding="utf-8") as f:
+                f.write(content)
+            print(f"Generated: {filepath}")
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
 
     print(f"\nNext steps:")
     print(f"  1. Review the generated files in {out_dir}")

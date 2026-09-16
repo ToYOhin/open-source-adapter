@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 import pytest
+import oss_cache
 from oss_cache import get, set, clear, get_with_fallback, prefetch, enforce_size_limit, CACHE_DIR, DEFAULT_TTL_SECONDS
 
 
@@ -84,7 +85,7 @@ class TestEnforceSizeLimit:
         for i, key in enumerate(["old", "mid", "new"]):
             set(key, {"data": "x" * 1000})
             # Ensure distinct mtimes
-            path = next(p for p in CACHE_DIR.glob("*.json") if key in p.read_text(encoding="utf-8"))
+            path = next(p for p in oss_cache.CACHE_DIR.glob("*.json") if key in p.read_text(encoding="utf-8"))
             import os
             os.utime(path, (time.time() + i, time.time() + i))
 

@@ -213,7 +213,7 @@ def determine_maintenance_status(
         return "unknown", "Unable to determine maintenance status from available data."
 
     if latest_commit_days <= 30:
-        return "active", "Project is actively maintained. Safe to adopt."
+        return "active", "Project has recent activity. Verify compatibility and security separately."
     elif latest_commit_days <= 90:
         return "slowing", "Recent activity within 3 months. Monitor for continued maintenance."
     elif latest_commit_days <= 365:
@@ -367,8 +367,10 @@ def main():
     parser.add_argument("--offline", action="store_true", help="Offline mode: use cache only")
     parser.add_argument("--verbose", "-v", action="store_true", help="Print detailed progress")
     parser.add_argument("--gitlab-url", help="Base URL for self-hosted GitLab instance")
-    parser.add_argument("--output", "-o", help="Write output to file")
+    from oss_common import add_output_args, validate_output_args
+    add_output_args(parser)
     args = parser.parse_args()
+    validate_output_args(parser, args)
 
     try:
         platform, host, owner, repo = parse_repo_url(args.url)
@@ -399,7 +401,7 @@ def main():
 
     output = render_json(result) if args.json else render_markdown(result)
     from oss_common import write_output
-    write_output(output, args.output)
+    write_output(output, args.output, quiet=args.quiet)
 
 
 if __name__ == '__main__':

@@ -83,6 +83,8 @@ Goal: make outside contribution and maintenance predictable.
 
 ## Near-Term Backlog
 
+The current reliability increment implements compact summaries/quiet output, explicit OSV failures and versioned batches, cached offline reads, safer experiments and scaffolding, and isolated regression tests. See [architecture](architecture.md), [comparison](comparison.md), and [output contracts](output-contract.md). Full SBOMs and uniform three-state governance evidence remain outside this increment.
+
 1. Add `--version` and version metadata.
 2. Add a small troubleshooting guide under `docs/`.
 3. Improve SBOM manifest parsing for Python project files.

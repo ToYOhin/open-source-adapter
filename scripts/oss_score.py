@@ -33,7 +33,7 @@ from oss_scoring import (
 )
 from oss_eval import (
     EvalResult,
-    render_markdown, render_json,
+    render_markdown, render_json, render_summary,
 )
 
 
@@ -107,7 +107,7 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
     security_md = adapter.fetch_file("SECURITY.md")
     has_security_policy = security_md is not None
 
-    workflows = adapter.fetch_directory(".github/workflows")
+    workflows = adapter.fetch_workflows()
     has_ci = workflows is not None and isinstance(workflows, list) and len(workflows) > 0
 
     has_sast = False
@@ -164,7 +164,7 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
         binary_exts = (".exe", ".dll", ".so", ".dylib", ".wasm", ".bin", ".a", ".lib")
         binary_assets = [a["name"] for a in assets if a["name"].lower().endswith(binary_exts)]
 
-    license_spdx = info.get("license", {}).get("spdx_id", "NOASSERTION")
+    license_spdx = (info.get("license") or {}).get("spdx_id") or "NOASSERTION"
     archived = info.get("archived", False)
     size_kb = info.get("size", 0)
 
@@ -251,6 +251,12 @@ def evaluate_with_weights(owner: str, repo: str, url: str, token: str | None, we
 
     result.concerns = concerns
     result.recommendations = recs
+    result.evidence = {
+        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        "offline": bool(getattr(adapter, "offline", offline)),
+        "cache_enabled": bool(getattr(adapter, "use_cache", use_cache)),
+        "method": "repository metadata heuristics; not a vulnerability scan",
+    }
     return result
 
 
@@ -259,6 +265,9 @@ def reweight_from_eval(eval_json_path: str, weights: dict[str, int]) -> EvalResu
     with open(eval_json_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
+    if not isinstance(data, dict) or not data.get("dimensions"):
+        raise ValueError("Reweighting requires a full evaluation JSON with dimensions, not a summary")
+
     result = EvalResult(
         owner=data["owner"],
         repo=data["repo"],
@@ -266,6 +275,8 @@ def reweight_from_eval(eval_json_path: str, weights: dict[str, int]) -> EvalResu
         raw_data=data.get("raw_data", {}),
         concerns=data.get("concerns", []),
         recommendations=data.get("recommendations", []),
+        evidence={**data.get("evidence", {}), "reweighted_at": datetime.now(timezone.utc).isoformat(),
+                  "repository_data_refreshed": False},
     )
 
     # Reconstruct dimensions from JSON and apply new weights
@@ -283,7 +294,7 @@ def reweight_from_eval(eval_json_path: str, weights: dict[str, int]) -> EvalResu
     return result
 
 
-def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], use_cache: bool = True, offline: bool = False, adapter=None) -> list[EvalResult]:
+def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], use_cache: bool = True, offline: bool = False, adapter=None, errors=None) -> list[EvalResult]:
     """Evaluate multiple repos from a text file (one URL per line)."""
     results = []
     with open(url_file, "r", encoding="utf-8") as f:
@@ -297,6 +308,8 @@ def batch_evaluate(url_file: str, token: str | None, weights: dict[str, int], us
             result = evaluate_with_weights(owner, repo, url, token, weights, use_cache=use_cache, adapter=adapter)
             results.append(result)
         except Exception as e:
+            if errors is not None:
+                errors.append({"url": url, "error": str(e)})
             print(f"[ERROR] Failed to evaluate {url}: {e}", file=sys.stderr)
     return results
 
@@ -342,9 +355,13 @@ def main():
     parser.add_argument("--preset", choices=sorted(PRESETS), default="default",
                         help="Preset weights: default, enterprise, or startup")
     parser.add_argument("--batch", help="File with one URL per line (GitHub or GitLab)")
-    from oss_common import add_common_args
+    from oss_common import add_common_args, validate_output_args
     add_common_args(parser)
     args = parser.parse_args()
+    validate_output_args(parser, args)
+    if sum(bool(value) for value in (args.url, args.from_eval, args.batch)) > 1:
+        parser.error("Choose one of URL, --from-eval, or --batch")
+    batch_errors = []
 
     preset_weights = PRESETS.get(args.preset, {})
     weights = parse_weights(args.weights or "")
@@ -362,14 +379,17 @@ def main():
                 weights[max_key] += diff
 
     if args.from_eval:
-        result = reweight_from_eval(args.from_eval, weights)
-        output = render_json(result) if args.json else render_markdown(result)
+        try:
+            result = reweight_from_eval(args.from_eval, weights)
+        except (ValueError, KeyError, OSError) as exc:
+            parser.error(str(exc))
+        output = render_json(result) if args.json or args.summary else render_markdown(result)
     elif args.batch:
-        results = batch_evaluate(args.batch, args.token, weights, use_cache=not args.no_cache, offline=args.offline)
+        results = batch_evaluate(args.batch, args.token, weights, use_cache=not args.no_cache, offline=args.offline, errors=batch_errors)
         output = json.dumps(
             [json.loads(render_json(r)) for r in results],
             ensure_ascii=False, indent=2
-        ) if args.json else render_batch_markdown(results)
+        ) if args.json or args.summary else render_batch_markdown(results)
     elif args.url:
         try:
             platform, host, owner, repo = parse_repo_url(args.url)
@@ -383,13 +403,29 @@ def main():
         result = evaluate_with_weights(owner, repo, args.url, token, weights, use_cache=not args.no_cache, offline=args.offline, adapter=adapter)
         if args.verbose:
             print_api_stats()
-        output = render_json(result) if args.json else render_markdown(result)
+        output = render_json(result) if args.json or args.summary else render_markdown(result)
     else:
         parser.print_help()
         sys.exit(1)
 
     from oss_common import write_output
-    write_output(output, args.output)
+    summary = None
+    batch_status = "error" if args.batch and not results else "partial" if batch_errors else "ok"
+    if batch_errors:
+        if args.json or args.summary:
+            output = json.dumps({"status": batch_status,
+                                 "results": [json.loads(render_json(r)) for r in results],
+                                 "errors": batch_errors}, ensure_ascii=False, indent=2)
+        else:
+            output += "\n\n## Unavailable repositories\n" + "\n".join(
+                f"- {entry['url']}: {entry['error']}" for entry in batch_errors)
+    if args.summary:
+        summary = json.dumps({"status": batch_status,
+                              "results": [json.loads(render_summary(r)) for r in results],
+                              "errors": batch_errors}, ensure_ascii=False) if args.batch else render_summary(result)
+    write_output(output, args.output, quiet=args.quiet, stdout_text=summary)
+    if batch_errors:
+        sys.exit(1)
 
 if __name__ == '__main__':
     import oss_cli

@@ -2,6 +2,8 @@
 
 [English](#english) | [简体中文](#简体中文)
 
+项目结构与两张流程图见 [architecture.md](docs/architecture.md)；相关开源工具和 GPT 方法对比见 [comparison.md](docs/comparison.md)。新的 [输出契约](docs/output-contract.md) 说明摘要、安静落盘、未知状态和退出码。安装实验的临时目录不是系统沙箱；pip 隔离失败会停止，模板默认不会覆盖已有文件。
+
 ## English
 
 Open Source Adapter is a Codex skill and a Python command-line toolkit for making evidence-based open-source adoption decisions. It helps teams evaluate a repository before integration, compare alternatives, inspect maintenance and security signals, validate a package in isolation, and generate a thin adapter boundary for application code.

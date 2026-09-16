@@ -93,7 +93,7 @@ def api_post(
     timeout: int = 20,
     retries: int = 3,
     backoff: float = 1.5,
-) -> dict | None:
+) -> dict | list | None:
     """HTTP POST with exponential backoff retry."""
     req_headers = dict(headers or {})
     last_err = None
@@ -103,20 +103,21 @@ def api_post(
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.load(resp)
         except urllib.error.HTTPError as e:
-            last_err = e
+            last_err = f"HTTP {e.code}"
             if e.code == 404:
                 return None
             if e.code in (429, 403, 502, 503, 504):
                 wait = backoff ** attempt
-                print(f"[WARN] HTTP {e.code} for POST {url}, retrying in {wait:.1f}s", file=sys.stderr)
+                print(f"[WARN] POST HTTP {e.code}, retrying in {wait:.1f}s", file=sys.stderr)
                 time.sleep(wait)
                 continue
-            print(f"[WARN] HTTP {e.code} for POST {url}", file=sys.stderr)
+            print(f"[WARN] POST HTTP {e.code}", file=sys.stderr)
             return None
         except Exception as e:
-            last_err = e
+            # Exception strings may contain request URLs, headers, or credentials.
+            last_err = type(e).__name__
             wait = backoff ** attempt
-            print(f"[WARN] POST error {url}: {e}, retrying in {wait:.1f}s", file=sys.stderr)
+            print(f"[WARN] POST failed ({last_err}), retrying in {wait:.1f}s", file=sys.stderr)
             time.sleep(wait)
 
     print(f"[ERROR] POST failed after {retries} attempts: {last_err}", file=sys.stderr)
@@ -125,18 +126,41 @@ def api_post(
 
 # ── OSV batch queries ────────────────────────────────────────────────────────
 
-def query_osv_batch(ecosystem: str, packages: list[tuple[str, str | None]]) -> dict[str, list[dict]]:
-    """
-    Batch query OSV API for multiple packages.
-    Returns {package_name: [vulns]}.
-    OSV does not support true batching; we serialize with polite delays.
-    """
-    results = {}
-    for pkg_name, version in packages:
-        payload = {"package": {"name": pkg_name, "ecosystem": ecosystem}}
-        if version:
-            payload["version"] = version
+def query_osv_batch(ecosystem: str, packages: list[tuple[str, str | None]]) -> dict[str, Any]:
+    """Query packages serially, retaining failures and separate version results.
 
+    This helper uses /query to retain full vulnerability records. OSV's
+    /querybatch returns abbreviated records and is not used here.
+    """
+    results = []
+    for pkg_name, version in packages:
+        results.append(query_osv_single(pkg_name, ecosystem, version))
+        time.sleep(0.3)  # Be polite to OSV
+    failures = sum(result["status"] == "error" for result in results)
+    return {
+        "status": "ok" if not failures else "error" if failures == len(results) else "partial",
+        "ecosystem": ecosystem,
+        "results": results,
+    }
+
+
+def query_osv_single(package: str, ecosystem: str, version: str | None = None) -> dict[str, Any]:
+    """Return explicit query status; a failed query has no vulnerability verdict."""
+    payload = {"package": {"name": package, "ecosystem": ecosystem}}
+    if version:
+        payload["version"] = version
+
+    result = {
+        "status": "error",
+        "ecosystem": ecosystem,
+        "package": package,
+        "version": version,
+        "vulnerabilities": None,
+        "error": None,
+    }
+    seen_tokens = set()
+    seen_ids = set()
+    for _ in range(100):
         data = api_post(
             "https://api.osv.dev/v1/query",
             data=json.dumps(payload).encode("utf-8"),
@@ -145,27 +169,40 @@ def query_osv_batch(ecosystem: str, packages: list[tuple[str, str | None]]) -> d
             retries=3,
         )
         if data is None:
-            results[pkg_name] = []
-        else:
-            results[pkg_name] = data.get("vulns", [])
-        time.sleep(0.3)  # Be polite to OSV
-    return results
+            result["error"] = {"code": "query_failed", "message": "OSV request failed; vulnerability status is unknown or incomplete."}
+            return result
 
+        # Empty {} and token-only pages are documented OSV responses. A page
+        # token means the query is unfinished even when this page has no vulns.
+        vulns = data.get("vulns", []) if isinstance(data, dict) else None
+        next_token = data.get("next_page_token", "") if isinstance(data, dict) else ""
+        if (
+            not isinstance(data, dict)
+            or (data and not ("vulns" in data or "next_page_token" in data))
+            or "error" in data
+            or not isinstance(next_token, str)
+            or not isinstance(vulns, list)
+            or any(not isinstance(v, dict) or not isinstance(v.get("id"), str) or not v["id"] for v in vulns)
+        ):
+            result["error"] = {"code": "invalid_response", "message": "OSV returned an invalid response; vulnerability status is unknown or incomplete."}
+            return result
 
-def query_osv_single(package: str, ecosystem: str, version: str | None = None) -> list[dict]:
-    """Single OSV query."""
-    payload = {"package": {"name": package, "ecosystem": ecosystem}}
-    if version:
-        payload["version"] = version
+        if result["vulnerabilities"] is None:
+            result["vulnerabilities"] = []
+        for vuln in vulns:
+            if vuln["id"] not in seen_ids:
+                result["vulnerabilities"].append(vuln)
+                seen_ids.add(vuln["id"])
+        if not next_token:
+            result["status"] = "ok"
+            return result
+        if next_token in seen_tokens:
+            break
+        seen_tokens.add(next_token)
+        payload["page_token"] = next_token
 
-    data = api_post(
-        "https://api.osv.dev/v1/query",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        timeout=20,
-        retries=3,
-    )
-    return data.get("vulns", []) if data else []
+    result["error"] = {"code": "incomplete_response", "message": "OSV pagination repeated or exceeded 100 pages; vulnerability results are incomplete."}
+    return result
 
 
 # ── Vulnerability classification ─────────────────────────────────────────────
@@ -173,13 +210,15 @@ def query_osv_single(package: str, ecosystem: str, version: str | None = None) -
 def classify_severity(vuln: dict) -> str:
     """Extract or infer severity from OSV vuln record."""
     # Try CVSS first
-    db_specific = vuln.get("database_specific", {})
-    severity = db_specific.get("severity", "").upper()
+    db_specific = vuln.get("database_specific") or {}
+    severity = db_specific.get("severity", "") if isinstance(db_specific, dict) else ""
+    severity = severity.upper() if isinstance(severity, str) else ""
     if severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
         return severity
 
     # Try severity array
-    for sev in vuln.get("severity", []):
+    severities = vuln.get("severity") or []
+    for sev in severities if isinstance(severities, list) else []:
         if isinstance(sev, dict):
             score = sev.get("score", "")
             if isinstance(score, str):
@@ -204,8 +243,9 @@ def summarize_vulns(vulns: list[dict]) -> dict[str, Any]:
         sev = classify_severity(v)
         counts[sev] = counts.get(sev, 0) + 1
 
-        aliases = v.get("aliases", [])
-        cve_id = next((a for a in aliases if a.startswith("CVE-")), v.get("id", "N/A"))
+        aliases = v.get("aliases") or []
+        aliases = aliases if isinstance(aliases, list) else []
+        cve_id = next((a for a in aliases if isinstance(a, str) and a.startswith("CVE-")), v.get("id", "N/A"))
         cve_list.append({
             "id": cve_id,
             "severity": sev,
@@ -438,20 +478,48 @@ def print_cve_report(vulns: list[dict], package: str, ecosystem: str):
         safe_print()
 
 
-def print_batch_osv_report(results: dict[str, list[dict]], ecosystem: str):
+def print_osv_result(result: dict[str, Any]):
+    """Render failures without issuing a vulnerability verdict."""
+    package = result["package"]
+    if result["version"]:
+        package += f"@{result['version']}"
+    if result["status"] == "error":
+        safe_print(f"\n## CVE Report: {package} ({result['ecosystem']})")
+        safe_print(f"UNKNOWN: {result['error']['message']}")
+        if result["vulnerabilities"]:
+            safe_print("Partial findings from completed pages:")
+            print_cve_report(result["vulnerabilities"], package, result["ecosystem"])
+        return
+    print_cve_report(result["vulnerabilities"], package, result["ecosystem"])
+
+
+def print_batch_osv_report(report: dict[str, Any], ecosystem: str):
     safe_print(f"\n## Batch OSV Audit ({ecosystem})")
     total_vulns = 0
     has_critical = False
+    failures = 0
 
-    for pkg, vulns in results.items():
-        summary = summarize_vulns(vulns)
+    results = report["results"]
+    for result in results:
+        pkg = result["package"]
+        if result["version"]:
+            pkg += f"@{result['version']}"
+        summary = summarize_vulns(result["vulnerabilities"] or [])
         total_vulns += summary["total"]
         if summary["has_critical"] or summary["has_high"]:
             has_critical = True
-        status = "✅ Clean" if summary["total"] == 0 else f"⚠️ {summary['total']} vulns"
+        if result["status"] == "error":
+            failures += 1
+            safe_print(f"- {pkg}: UNKNOWN - {result['error']['message']}")
+            if summary["total"]:
+                safe_print(f"  Partial findings: {summary['total']} known vulns")
+            continue
+        status = "✅ No known vulnerabilities in OSV" if summary["total"] == 0 else f"⚠️ {summary['total']} vulns"
         safe_print(f"- {pkg}: {status}")
 
-    safe_print(f"\n**Summary**: {len(results)} packages scanned, {total_vulns} total vulnerabilities.")
+    safe_print(f"\n**Summary**: {len(results) - failures}/{len(results)} package queries completed, {total_vulns} known vulnerabilities in returned records.")
+    if failures:
+        safe_print(f"INCOMPLETE: {failures} package queries failed; their vulnerability status is unknown.")
     if has_critical:
         safe_print("🚨 **CRITICAL/HIGH severity vulnerabilities detected. Review immediately.**")
 
@@ -523,10 +591,12 @@ def main():
     pypi = sub.add_parser("pypi", help="Check PyPI package for CVEs")
     pypi.add_argument("package", help="PyPI package name")
     pypi.add_argument("--version", help="Specific version to check")
+    pypi.add_argument("--json", action="store_true", help="Output query status and vulnerability records as JSON")
 
     npm = sub.add_parser("npm", help="Check npm package for CVEs")
     npm.add_argument("package", help="npm package name")
     npm.add_argument("--version", help="Specific version to check")
+    npm.add_argument("--json", action="store_true", help="Output query status and vulnerability records as JSON")
 
     sbom_cmd = sub.add_parser("sbom", help="Generate minimal SBOM for a project")
     sbom_cmd.add_argument("path", help="Project directory path")
@@ -534,8 +604,9 @@ def main():
                           required=True, help="Package manager")
 
     batch = sub.add_parser("batch-osv", help="Batch check multiple packages via OSV")
-    batch.add_argument("ecosystem", choices=["PyPI", "npm", "cargo", "Go"], help="Package ecosystem")
-    batch.add_argument("packages", nargs="+", help="Package names to check")
+    batch.add_argument("ecosystem", choices=["PyPI", "pypi", "npm", "cargo", "crates.io", "Go"], help="Package ecosystem")
+    batch.add_argument("packages", nargs="+", help="Package names, optionally name@version (supports @scope/name@version)")
+    batch.add_argument("--json", action="store_true", help="Output all query results, including failures, as JSON")
 
     args = parser.parse_args()
 
@@ -543,12 +614,15 @@ def main():
         owner, repo = args.repo.split("/")
         token = resolve_token("github", args.token)
         print_github_security_report(owner, repo, token)
-    elif args.command == "pypi":
-        vulns = query_osv_single(args.package, "PyPI", args.version)
-        print_cve_report(vulns, args.package, "PyPI")
-    elif args.command == "npm":
-        vulns = query_osv_single(args.package, "npm", args.version)
-        print_cve_report(vulns, args.package, "npm")
+    elif args.command in ("pypi", "npm"):
+        ecosystem = "PyPI" if args.command == "pypi" else "npm"
+        result = query_osv_single(args.package, ecosystem, args.version)
+        if args.json:
+            safe_print(json.dumps(result))
+        else:
+            print_osv_result(result)
+        if result["status"] != "ok":
+            sys.exit(1)
     elif args.command == "sbom":
         if args.pm in ("pip", "uv"):
             sbom = generate_sbom_pip(args.path, use_uv=(args.pm == "uv"))
@@ -561,9 +635,23 @@ def main():
             sys.exit(1)
         print_sbom_report(sbom)
     elif args.command == "batch-osv":
-        pkgs = [(p, None) for p in args.packages]
-        results = query_osv_batch(args.ecosystem, pkgs)
-        print_batch_osv_report(results, args.ecosystem)
+        pkgs = []
+        for package in args.packages:
+            name, separator, version = package.rpartition("@")
+            if separator and name:
+                if not version:
+                    parser.error("Package version cannot be empty after @")
+                pkgs.append((name, version))
+            else:
+                pkgs.append((package, None))
+        ecosystem = {"pypi": "PyPI", "cargo": "crates.io"}.get(args.ecosystem, args.ecosystem)
+        results = query_osv_batch(ecosystem, pkgs)
+        if args.json:
+            safe_print(json.dumps(results))
+        else:
+            print_batch_osv_report(results, ecosystem)
+        if results["status"] != "ok":
+            sys.exit(1)
 
 
 if __name__ == '__main__':

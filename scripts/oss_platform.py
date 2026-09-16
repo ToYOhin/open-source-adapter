@@ -13,7 +13,7 @@ import urllib.parse
 from typing import Any
 from pathlib import Path
 
-from oss_cache import get as cache_get, set as cache_set
+from oss_cache import get as cache_get, get_offline as cache_get_offline, set as cache_set
 
 API_STATS = {"requests": 0, "cache_hits": 0, "errors": 0}
 
@@ -135,7 +135,7 @@ class GitHubAdapter(PlatformAdapter):
         if self.token:
             headers["Authorization"] = f"token {self.token}"
         if self.use_cache:
-            cached = cache_get(path)
+            cached = cache_get_offline(path) if self.offline else cache_get(path)
             if cached is not None:
                 API_STATS["cache_hits"] += 1
                 return cached
@@ -172,13 +172,15 @@ class GitHubAdapter(PlatformAdapter):
         return self._api_get(f"/repos/{self.owner}/{self.repo}/releases?per_page={per_page}")
 
     def fetch_file(self, path: str, ref: str | None = None) -> dict | None:
-        return self._api_get(f"/repos/{self.owner}/{self.repo}/contents/{path}")
+        query = "?" + urllib.parse.urlencode({"ref": ref}) if ref is not None else ""
+        return self._api_get(f"/repos/{self.owner}/{self.repo}/contents/{urllib.parse.quote(path, safe='/')}{query}")
 
     def fetch_directory(self, path: str, ref: str | None = None) -> list | None:
-        return self._api_get(f"/repos/{self.owner}/{self.repo}/contents/{path}")
+        query = "?" + urllib.parse.urlencode({"ref": ref}) if ref is not None else ""
+        return self._api_get(f"/repos/{self.owner}/{self.repo}/contents/{urllib.parse.quote(path, safe='/')}{query}")
 
     def fetch_branch_protection(self, branch: str) -> dict | None:
-        return self._api_get(f"/repos/{self.owner}/{self.repo}/branches/{branch}/protection")
+        return self._api_get(f"/repos/{self.owner}/{self.repo}/branches/{urllib.parse.quote(branch, safe='')}/protection")
 
     def fetch_contributors(self, per_page: int = 100) -> list | None:
         return self._api_get(f"/repos/{self.owner}/{self.repo}/contributors?per_page={per_page}")
@@ -240,7 +242,7 @@ class GitLabAdapter(PlatformAdapter):
         url = f"{self.base_url}/api/v4{path}"
         cache_key = self._cache_key(path)
         if self.use_cache:
-            cached = cache_get(cache_key)
+            cached = cache_get_offline(cache_key) if self.offline else cache_get(cache_key)
             if cached is not None:
                 API_STATS["cache_hits"] += 1
                 return cached
@@ -272,15 +274,31 @@ class GitLabAdapter(PlatformAdapter):
         if self.token:
             headers["PRIVATE-TOKEN"] = self.token
         url = f"{self.base_url}/api/v4{path}"
+        cache_key = self._cache_key(path)
+        if self.use_cache:
+            cached = cache_get_offline(cache_key) if self.offline else cache_get(cache_key)
+            if cached is not None:
+                API_STATS["cache_hits"] += 1
+                return cached
+        if self.offline:
+            API_STATS["errors"] += 1
+            print(f"[OFFLINE] Cache miss for {cache_key[:80]}", file=sys.stderr)
+            return None
+        API_STATS["requests"] += 1
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read().decode("utf-8")
+                data = resp.read().decode("utf-8")
+                if self.use_cache:
+                    cache_set(cache_key, data)
+                return data
         except urllib.error.HTTPError as e:
+            API_STATS["errors"] += 1
             if e.code in (404, 401):
                 return None
             return None
         except (socket.timeout, TimeoutError, urllib.error.URLError):
+            API_STATS["errors"] += 1
             return None
 
     def fetch_repo_info(self) -> dict | None:
@@ -339,18 +357,18 @@ class GitLabAdapter(PlatformAdapter):
         return result
 
     def fetch_file(self, path: str, ref: str | None = None) -> dict | None:
-        branch = ref or "main"
+        query = urllib.parse.urlencode({"ref": ref if ref is not None else "HEAD"})
         raw = self._fetch_raw(
-            f"/projects/{self.project_id}/repository/files/{urllib.parse.quote(path, safe='')}/raw?ref={branch}"
+            f"/projects/{self.project_id}/repository/files/{urllib.parse.quote(path, safe='')}/raw?{query}"
         )
         if raw is None:
             return None
         return {"content": base64.b64encode(raw.encode("utf-8")).decode("utf-8")}
 
     def fetch_directory(self, path: str, ref: str | None = None) -> list | None:
-        branch = ref or "main"
+        query = urllib.parse.urlencode({"path": path, "ref": ref if ref is not None else "HEAD"})
         items = self._api_get(
-            f"/projects/{self.project_id}/repository/tree?path={urllib.parse.quote(path, safe='')}&ref={branch}"
+            f"/projects/{self.project_id}/repository/tree?{query}"
         )
         if not items:
             return None
@@ -364,19 +382,15 @@ class GitLabAdapter(PlatformAdapter):
         return self._api_get(f"/projects/{self.project_id}/repository/contributors?per_page={per_page}")
 
     def fetch_workflows(self) -> list | None:
-        ci_config = self._fetch_raw(f"/projects/{self.project_id}/repository/files/.gitlab-ci.yml/raw?ref=main")
+        ci_config = self.fetch_file(".gitlab-ci.yml")
         if ci_config is not None:
             return [{"name": "GitLab CI", "path": ".gitlab-ci.yml"}]
-        tree = self._api_get(f"/projects/{self.project_id}/repository/tree?path=.gitlab&ref=main")
-        if tree and isinstance(tree, list) and len(tree) > 0:
-            return [{"name": "GitLab CI config", "path": ".gitlab/"}]
         return None
 
     def fetch_readme(self) -> str:
-        branch = "main"
         for name in ("README.md", "README.rst", "README", "readme.md"):
             raw = self._fetch_raw(
-                f"/projects/{self.project_id}/repository/files/{urllib.parse.quote(name, safe='')}/raw?ref={branch}"
+                f"/projects/{self.project_id}/repository/files/{urllib.parse.quote(name, safe='')}/raw?ref=HEAD"
             )
             if raw is not None:
                 return raw
@@ -388,10 +402,9 @@ class GitLabAdapter(PlatformAdapter):
             "CHANGELOG.rst", "CHANGES.rst", "HISTORY.rst", "NEWS.rst",
             "CHANGELOG", "CHANGES", "HISTORY", "NEWS",
         )
-        branch = "main"
         for name in candidates:
             raw = self._fetch_raw(
-                f"/projects/{self.project_id}/repository/files/{urllib.parse.quote(name, safe='')}/raw?ref={branch}"
+                f"/projects/{self.project_id}/repository/files/{urllib.parse.quote(name, safe='')}/raw?ref=HEAD"
             )
             if raw is not None:
                 return raw
